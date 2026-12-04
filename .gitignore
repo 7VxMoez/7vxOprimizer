@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+
+# PyInstaller
+build/
+dist/
+
+# Local app state and private game data
+settings.json
+*_backups.json
+backup active/
+backup joystick/
+active files and folders/
+*.log
+
+# Local reference material and generated previews
+optimizerDuck-2.29.0/
+memreduct-v.3.5.2/
+MK-PUBG-Mobile-Tool-1.0.8/
+macro/
+icons-gif/
+tools/shots/
+
+# OS files
+Thumbs.db
+desktop.ini
