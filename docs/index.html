@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7vxOptimizer · PUBG Mobile on GameLoop, tuned</title>
+<meta name="description" content="7vxOptimizer is a free Windows app for PUBG Mobile on GameLoop: graphics editor, FPS overlay, crosshair, screen recorder, key combos, RAM cleaner and safe, reversible Windows tweaks.">
+<meta name="theme-color" content="#09090A">
+<meta property="og:title" content="7vxOptimizer · PUBG Mobile on GameLoop, tuned">
+<meta property="og:description" content="Free Windows app: graphics editor, FPS overlay, crosshair, recorder, key combos and safe tweaks for GameLoop. Try the live demo.">
+<meta property="og:image" content="https://7vxmoez.github.io/7vxOprimizer/assets/og.png">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://7vxmoez.github.io/7vxOprimizer/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<link rel="preload" href="assets/pages/dashboard.webp" as="image">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top" id="top">
+  <div class="wrap top-in">
+    <a class="logo" href="#top" aria-label="7vxOptimizer home">
+      <span class="mark" aria-hidden="true"></span>
+      <span class="word"><b>7vx</b> OPTIMIZER</span>
+    </a>
+    <nav class="links" aria-label="Main">
+      <a href="#demo">Live demo</a>
+      <a href="#features">Features</a>
+      <a href="#hotkeys">Hotkeys</a>
+      <a href="#faq">FAQ</a>
+      <a href="#community">Community</a>
+    </nav>
+    <div class="top-right">
+      <a class="icon-link" href="https://discord.gg/5W94sffEj" target="_blank" rel="noopener" aria-label="Discord" data-ico="discord"></a>
+      <a class="icon-link" href="https://www.youtube.com/@TDMxRUSH" target="_blank" rel="noopener" aria-label="YouTube" data-ico="youtube"></a>
+      <a class="icon-link" href="https://www.tiktok.com/@7vxfps" target="_blank" rel="noopener" aria-label="TikTok" data-ico="tiktok"></a>
+      <a class="btn btn-primary btn-sm" href="https://github.com/7VxMoez/7vxOprimizer/releases/latest/download/7vxOptimizer.exe"><span data-ico="download"></span>Download</a>
+      <button class="menu-btn" type="button" aria-label="Open the menu" aria-expanded="false" data-ico="menu"></button>
+    </div>
+  </div>
+  <div class="mobile-menu" hidden>
+    <a href="#demo">Live demo</a>
+    <a href="#features">Features</a>
+    <a href="#hotkeys">Hotkeys</a>
+    <a href="#faq">FAQ</a>
+    <a href="#community">Community</a>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- hero -->
+  <section class="hero">
+    <div class="hero-glow" aria-hidden="true"></div>
+    <div class="wrap hero-in">
+      <p class="eyebrow">PUBG Mobile on GameLoop, tuned</p>
+      <h1>Every frame you paid for <br><span>nothing you didn't</span></h1>
+      <p class="lead"><b>7vxOptimizer</b> is the free Windows app that tunes PUBG Mobile on GameLoop: graphics, joystick speed, resolution, an FPS overlay, a crosshair, a recorder, key combos and safe Windows tweaks, all in one place. Everything can be undone. Don't take our word for it: the app is right below. Click around.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary btn-lg" href="https://github.com/7VxMoez/7vxOprimizer/releases/latest/download/7vxOptimizer.exe"><span data-ico="download"></span>Download free</a>
+        <a class="btn btn-lg" href="#demo"><span data-ico="pointer"></span>Try the app here</a>
+        <a class="btn btn-lg" href="https://github.com/7VxMoez/7vxOprimizer" target="_blank" rel="noopener"><span data-ico="github"></span>Source on GitHub</a>
+      </div>
+      <ul class="chips" aria-label="At a glance">
+        <li><i class="dot good"></i>Version <b>3.1.0</b></li>
+        <li><span data-ico="display_resolution"></span>Windows 10 and 11</li>
+        <li><span data-ico="shield"></span>Free · MIT licence</li>
+        <li><span data-ico="box"></span>One EXE, no installer</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- live demo -->
+  <section class="demo-sec" id="demo" aria-label="Live demo">
+    <div class="wrap-wide">
+      <div class="demo-head">
+        <p><span data-ico="spark"></span>This is a live copy of the app. Every page opens, switches flip and sliders slide; nothing here touches your PC.</p>
+        <button class="btn btn-sm" type="button" id="fs-btn"><span data-ico="expand"></span>Full screen</button>
+      </div>
+      <div class="demo-frame" id="demo-frame">
+        <div class="win" id="win" role="application" aria-label="7vxOptimizer demo"></div>
+      </div>
+      <p class="demo-tip">Tip: the square button at the top right of the window also opens the demo full screen. The quick actions on Overview jump to their pages, just like in the app.</p>
+    </div>
+  </section>
+
+  <!-- features -->
+  <section class="sec" id="features">
+    <div class="wrap">
+      <p class="eyebrow">What you get</p>
+      <h2>Everything GameLoop players kept <br>opening five apps for</h2>
+      <p class="sec-lead">20 tools in three groups. Click any card to open that page in the demo above.</p>
+      <div class="grid" id="feature-grid"></div>
+    </div>
+  </section>
+
+  <!-- trust -->
+  <section class="sec sec-tight">
+    <div class="wrap">
+      <div class="trust">
+        <div class="trust-item"><span class="ti" data-ico="shield"></span><div><h3>Local &amp; reversible</h3><p>No root, no memory injection, no anti-cheat bypass. Every apply makes a verified backup first.</p></div></div>
+        <div class="trust-item"><span class="ti" data-ico="backups"></span><div><h3>Snapshots for everything</h3><p>Timestamped snapshots of the save, registry and key map, restorable in one click.</p></div></div>
+        <div class="trust-item"><span class="ti" data-ico="eye_off"></span><div><h3>Nothing uploaded</h3><p>The app talks to Windows and your local ADB device only. No account, no telemetry.</p></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- hotkeys -->
+  <section class="sec" id="hotkeys">
+    <div class="wrap">
+      <p class="eyebrow">Works mid-match</p>
+      <h2>Hotkeys that keep working <br>from the tray</h2>
+      <p class="sec-lead">Registered with Windows' own hotkey API, no keyboard hook. Change any of them in the app.</p>
+      <div class="keys">
+        <div class="key-row"><span><kbd>Ctrl</kbd><kbd>F10</kbd></span>FPS overlay on / off</div>
+        <div class="key-row"><span><kbd>Ctrl</kbd><kbd>F11</kbd></span>60-second benchmark</div>
+        <div class="key-row"><span><kbd>Ctrl</kbd><kbd>F8</kbd></span>Crosshair on / off</div>
+        <div class="key-row"><span><kbd>Ctrl</kbd><kbd>F5</kbd></span>Screen filter on / off</div>
+        <div class="key-row"><span><kbd>Alt</kbd><kbd>F9</kbd></span>Start / stop recording</div>
+        <div class="key-row"><span><kbd>Alt</kbd><kbd>F10</kbd></span>Save instant replay</div>
+        <div class="key-row"><span><kbd>Alt</kbd><kbd>Shift</kbd><kbd>F10</kbd></span>Instant replay on / off</div>
+        <div class="key-row"><span><kbd>Alt</kbd><kbd>F12</kbd></span>Screenshot</div>
+        <div class="key-row"><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Tab</kbd></span>Open the overlay page</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- download -->
+  <section class="sec" id="download">
+    <div class="wrap">
+      <div class="dl">
+        <div class="dl-copy">
+          <p class="eyebrow">Free download</p>
+          <h2>Ready when you are</h2>
+          <p>One 46 MB EXE. Run it, and if GameLoop is open it connects by itself. For combos and macros, use <b>Restart as administrator</b> in the app, because GameLoop runs as administrator.</p>
+          <ul class="req">
+            <li><span data-ico="check"></span>Windows 10 or 11, 64-bit</li>
+            <li><span data-ico="check"></span>GameLoop for the game pages</li>
+            <li><span data-ico="check"></span>FFmpeg only for the recorder: <code>winget install Gyan.FFmpeg</code></li>
+          </ul>
+          <div class="cta-row left">
+            <a class="btn btn-primary btn-lg" href="https://github.com/7VxMoez/7vxOprimizer/releases/latest/download/7vxOptimizer.exe"><span data-ico="download"></span>Download 7vxOptimizer.exe</a>
+            <a class="btn btn-lg" href="https://github.com/7VxMoez/7vxOprimizer/releases/latest" target="_blank" rel="noopener"><span data-ico="list"></span>Release notes</a>
+          </div>
+          <p class="fine">Windows SmartScreen may warn about a new, unsigned app. Choose <b>More info → Run anyway</b>, or build it yourself from the source.</p>
+        </div>
+        <div class="dl-art" aria-hidden="true">
+          <img src="assets/icon.png" alt="" width="200" height="200">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- faq -->
+  <section class="sec" id="faq">
+    <div class="wrap narrow">
+      <p class="eyebrow">Questions</p>
+      <h2>FAQ</h2>
+      <div class="faq">
+        <details><summary>Is this a hack or a cheat?</summary><p>No. The graphics and performance tools edit configuration: the game's own settings file, documented Windows settings and GameLoop values. The crosshair and FPS overlay are separate windows drawn on top; they never read or change the game.</p></details>
+        <details><summary>Will I get banned?</summary><p>No tool can promise account safety. 7vxOptimizer avoids root, memory injection, anti-cheat bypass and modified game files, but you are still responsible for following the game's rules, especially with macros.</p></details>
+        <details><summary>Does it raise my FPS?</summary><p>It sets the game's FPS target, cleans up Windows and GameLoop settings and gives you a power plan tuned for gaming. Real FPS still depends on your PC, GPU and the game.</p></details>
+        <details><summary>Does it need root?</summary><p>No. It uses normal ADB access to GameLoop or your phone.</p></details>
+        <details><summary>Why does it ask for administrator permission?</summary><p>GameLoop runs as administrator, and Windows drops keys that a normal app sends to it, so Jump &amp; Prone and macros need the app elevated too. A few system tweaks also need it. Overlays, crosshair and recording work either way.</p></details>
+        <details><summary>Does recording lower my FPS?</summary><p>Very little on most PCs: capture uses Windows Desktop Duplication and your GPU's video encoder, not the CPU.</p></details>
+        <details><summary>Does it upload my data?</summary><p>No. It only talks to Windows and your local ADB device. The community buttons just open links in your browser.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- community -->
+  <section class="sec" id="community">
+    <div class="wrap">
+      <p class="eyebrow">7vx community</p>
+      <h2>Join the squad</h2>
+      <p class="sec-lead">Settings, clips, updates and help. Follow 7Vx MOEZ.</p>
+      <div class="social">
+        <a class="soc soc-discord" href="https://discord.gg/5W94sffEj" target="_blank" rel="noopener">
+          <img src="assets/social/icons8-discord.gif" alt="" width="56" height="56" loading="lazy">
+          <span class="soc-name">Discord</span>
+          <span class="soc-sub">Join the community</span>
+          <span class="soc-url">discord.gg/5W94sffEj</span>
+          <span class="btn btn-block"><span data-ico="external"></span>Open link</span>
+        </a>
+        <a class="soc soc-youtube" href="https://www.youtube.com/@TDMxRUSH" target="_blank" rel="noopener">
+          <img src="assets/social/icons8-youtube.gif" alt="" width="56" height="56" loading="lazy">
+          <span class="soc-name">YouTube</span>
+          <span class="soc-sub">@TDMxRUSH</span>
+          <span class="soc-url">youtube.com/@TDMxRUSH</span>
+          <span class="btn btn-block"><span data-ico="external"></span>Open link</span>
+        </a>
+        <a class="soc soc-tiktok" href="https://www.tiktok.com/@7vxfps" target="_blank" rel="noopener">
+          <img src="assets/social/icons8-tiktok.gif" alt="" width="56" height="56" loading="lazy">
+          <span class="soc-name">TikTok</span>
+          <span class="soc-sub">@7vxfps</span>
+          <span class="soc-url">tiktok.com/@7vxfps</span>
+          <span class="btn btn-block"><span data-ico="external"></span>Open link</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-brand">
+      <a class="logo" href="#top"><span class="mark" aria-hidden="true"></span><span class="word"><b>7vx</b> OPTIMIZER</span></a>
+      <p>v3.1.0 · by 7Vx MOEZ · MIT licence</p>
+    </div>
+    <nav class="foot-links" aria-label="Footer">
+      <a href="https://github.com/7VxMoez/7vxOprimizer" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/7VxMoez/7vxOprimizer/releases/latest" target="_blank" rel="noopener">Releases</a>
+      <a href="https://discord.gg/5W94sffEj" target="_blank" rel="noopener">Discord</a>
+      <a href="https://www.youtube.com/@TDMxRUSH" target="_blank" rel="noopener">YouTube</a>
+      <a href="https://www.tiktok.com/@7vxfps" target="_blank" rel="noopener">TikTok</a>
+    </nav>
+    <p class="legal">7vxOptimizer is an independent, unofficial tool. It is not affiliated with or endorsed by Tencent, KRAFTON, PUBG Mobile or GameLoop. All trademarks belong to their owners. Animated social icons by <a href="https://icons8.com" target="_blank" rel="noopener">Icons8</a>. Fonts: Outfit and JetBrains Mono (SIL OFL 1.1).</p>
+  </div>
+</footer>
+
+<script src="assets/demo.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
