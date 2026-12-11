@@ -66,7 +66,7 @@ def _shell_execute_runas(exe: str, progress=None) -> None:
     The app itself stays non-elevated.
     """
     if progress:
-        progress("Windows is asking for administrator permissionâ€¦")
+        progress("Windows is asking for administrator permission…")
     try:
         import ctypes
         shell32 = ctypes.windll.shell32
@@ -92,7 +92,7 @@ def _shell_execute_runas(exe: str, progress=None) -> None:
         raise GameLoopError(
             "GameLoop needs administrator permission to start.\n\n"
             "Windows showed a UAC prompt, but it was cancelled or denied. "
-            "Press LAUNCH GAMELOOP again and choose Yes on the Windows prompt."
+            "Press “Launch GameLoop” again and choose Yes on the Windows prompt."
         )
     raise GameLoopError(
         "Windows could not start GameLoop (shell error %d):\n%s\n\n"
@@ -335,7 +335,7 @@ def service_running() -> bool:
 
 
 def ensure_service(progress=None) -> bool:
-    """Start GameLoop's emulator daemon if it was stopped by KILL GAMELOOP.
+    """Start GameLoop's emulator daemon if it was stopped by “Kill GameLoop”.
 
     GameLoop's ``QMEmulatorService`` is the Windows service that its own UI
     calls the emulator daemon.  When it is stopped, launching the VM can fail
@@ -569,7 +569,7 @@ def launch(override: str = "", progress=None) -> LaunchResult:
         progress("Checking the GameLoop emulator daemon...")
     ensure_service(progress)
     if progress:
-        progress("Starting GameLoop with the -vm 100 profileâ€¦")
+        progress("Starting GameLoop with the -vm 100 profile…")
     pid = 0
     try:
         process = subprocess.Popen(
@@ -589,7 +589,7 @@ def launch(override: str = "", progress=None) -> LaunchResult:
         _shell_execute_runas(exe, progress)
 
     if progress:
-        progress("Waiting for the GameLoop VM to appearâ€¦")
+        progress("Waiting for the GameLoop VM to appear…")
     running = _wait_for_vm(progress)
     if running:
         message = (

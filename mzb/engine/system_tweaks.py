@@ -1,4 +1,4 @@
-"""Real, reversible Windows tweaks inspired by optimizerDuck's safe categories.
+"""Real, reversible Windows tweaks for gaming and everyday responsiveness.
 
 Every option is a documented per-user or machine registry value.  Applying a
 tweak snapshots the exact previous value first; reverting restores it or removes
@@ -27,6 +27,16 @@ FILE_SYSTEM = r"SYSTEM\CurrentControlSet\Control\FileSystem"
 GRAPHICS = r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers"
 APP_MODEL = r"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock"
 POLICIES_SYSTEM = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"
+ACCESSIBILITY = r"Control Panel\Accessibility"
+DESKTOP = r"Control Panel\Desktop"
+SERIALIZE = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize"
+POWER_THROTTLING = r"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling"
+PRIORITY_CONTROL = r"SYSTEM\CurrentControlSet\Control\PriorityControl"
+ADVERTISING = r"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo"
+CONTENT_DELIVERY = r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"
+EXPLORER_POLICIES = r"Software\Policies\Microsoft\Windows\Explorer"
+
+CATEGORIES = ("Gaming", "Performance", "Privacy", "Customize", "System")
 
 BACKUP_PREFIX = "system:"
 
@@ -49,6 +59,7 @@ class SystemTweak:
     description: str
     risk: str
     changes: tuple[RegistryChange, ...] = field(default_factory=tuple)
+    recommended: bool = False  # part of the one-click "Recommended for gaming" set
 
     @property
     def needs_admin(self) -> bool:
@@ -62,6 +73,7 @@ TWEAKS: tuple[SystemTweak, ...] = (
         "Safe",
         (_dword("HKCU", GAME_BAR, "AllowAutoGameMode", 1),
          _dword("HKCU", GAME_BAR, "AutoGameModeEnabled", 1)),
+        True,
     ),
     SystemTweak(
         "game_bar_off", "Disable Game Bar overlay", "Gaming",
@@ -70,6 +82,7 @@ TWEAKS: tuple[SystemTweak, ...] = (
         (_dword("HKCU", GAME_BAR, "ShowStartupPanel", 0),
          _dword("HKCU", GAME_BAR, "UseNexusForGameBarEnabled", 0),
          _dword("HKCU", GAME_CONFIG, "GameBarEnabled", 0)),
+        True,
     ),
     SystemTweak(
         "game_dvr_off", "Disable background recording", "Gaming",
@@ -78,6 +91,7 @@ TWEAKS: tuple[SystemTweak, ...] = (
         (_dword("HKCU", GAME_DVR, "AppCaptureEnabled", 0),
          _dword("HKCU", GAME_DVR, "HistoricalCaptureEnabled", 0),
          _dword("HKCU", GAME_CONFIG, "GameDVR_Enabled", 0)),
+        True,
     ),
     SystemTweak(
         "mouse_accel_off", "Disable mouse acceleration", "Gaming",
@@ -86,12 +100,81 @@ TWEAKS: tuple[SystemTweak, ...] = (
         (_string("HKCU", MOUSE, "MouseSpeed", "0"),
          _string("HKCU", MOUSE, "MouseThreshold1", "0"),
          _string("HKCU", MOUSE, "MouseThreshold2", "0")),
+        True,
+    ),
+    SystemTweak(
+        "sticky_keys_off", "Block Sticky Keys pop-ups", "Gaming",
+        "Stops pressing Shift five times (or holding it) from opening the Sticky, "
+        "Filter or Toggle Keys prompt mid-game. The features stay available in Settings.",
+        "Safe",
+        (_string("HKCU", ACCESSIBILITY + r"\StickyKeys", "Flags", "506"),
+         _string("HKCU", ACCESSIBILITY + r"\Keyboard Response", "Flags", "122"),
+         _string("HKCU", ACCESSIBILITY + r"\ToggleKeys", "Flags", "58")),
+        True,
     ),
     SystemTweak(
         "background_apps_off", "Disable background apps", "Performance",
         "Prevents packaged background apps from running for the current user.",
         "Safe",
         (_dword("HKCU", BACKGROUND, "GlobalUserDisabled", 1),),
+        True,
+    ),
+    SystemTweak(
+        "transparency_off", "Disable transparency effects", "Performance",
+        "Turns off the acrylic blur on the taskbar, Start and windows, which "
+        "saves a little GPU work.",
+        "Safe",
+        (_dword("HKCU", THEMES, "EnableTransparency", 0),),
+        True,
+    ),
+    SystemTweak(
+        "menu_delay", "Instant menus", "Performance",
+        "Removes the 400 ms delay before Windows menus open.",
+        "Safe",
+        (_string("HKCU", DESKTOP, "MenuShowDelay", "0"),),
+    ),
+    SystemTweak(
+        "startup_delay_off", "Remove startup app delay", "Performance",
+        "Starts your startup apps right after sign-in instead of waiting.",
+        "Safe",
+        (_dword("HKCU", SERIALIZE, "StartupDelayInMSec", 0),),
+    ),
+    SystemTweak(
+        "power_throttling_off", "Disable power throttling", "Performance",
+        "Stops Windows from putting background processes such as the emulator "
+        "service into low-power EcoQoS mode. Requires UAC.",
+        "Moderate",
+        (_dword("HKLM", POWER_THROTTLING, "PowerThrottlingOff", 1),),
+        True,
+    ),
+    SystemTweak(
+        "foreground_boost", "Foreground priority boost", "Performance",
+        "Gives the window you are using (the game) the largest CPU time "
+        "slices (Win32PrioritySeparation 0x26). Requires UAC.",
+        "Moderate",
+        (_dword("HKLM", PRIORITY_CONTROL, "Win32PrioritySeparation", 0x26),),
+        True,
+    ),
+    SystemTweak(
+        "advertising_id_off", "Turn off advertising ID", "Privacy",
+        "Stops apps from using your advertising ID for personalised ads.",
+        "Safe",
+        (_dword("HKCU", ADVERTISING, "Enabled", 0),),
+    ),
+    SystemTweak(
+        "tips_off", "Turn off tips and suggestions", "Privacy",
+        "Hides Windows tips, suggested apps and Start menu suggestions.",
+        "Safe",
+        (_dword("HKCU", CONTENT_DELIVERY, "SubscribedContent-338389Enabled", 0),
+         _dword("HKCU", CONTENT_DELIVERY, "SystemPaneSuggestionsEnabled", 0),
+         _dword("HKCU", CONTENT_DELIVERY, "SoftLandingEnabled", 0)),
+    ),
+    SystemTweak(
+        "web_search_off", "Turn off web results in Start", "Privacy",
+        "Start menu search shows only your apps, files and settings, not Bing "
+        "results. Takes effect after Explorer restarts.",
+        "Safe",
+        (_dword("HKCU", EXPLORER_POLICIES, "DisableSearchBoxSuggestions", 1),),
     ),
     SystemTweak(
         "dark_mode", "Use dark mode", "Customize",
@@ -189,6 +272,7 @@ TWEAKS: tuple[SystemTweak, ...] = (
 )
 
 TWEAKS_BY_ID = {tweak.id: tweak for tweak in TWEAKS}
+RECOMMENDED = tuple(tweak.id for tweak in TWEAKS if tweak.recommended)
 
 
 class SystemTweakError(Exception):
@@ -227,8 +311,15 @@ def apply_tweaks(ids: Iterable[str], progress: Callable[[str], None] | None = No
             if progress:
                 progress("%s is already active." % tweak.title)
             continue
-        snapshots = [registry.snapshot(change) for change in pending]
-        backups[BACKUP_PREFIX + tweak.id] = [snap.to_dict() for snap in snapshots]
+        # Keep the oldest snapshot of each value: re-applying after a partial
+        # outside change must not overwrite the user's real original value.
+        existing = [item for item in backups.get(BACKUP_PREFIX + tweak.id) or []
+                    if isinstance(item, dict)]
+        known = {(str(item.get("hive", "")).upper(), str(item.get("path", "")).lower(),
+                  str(item.get("name", "")).lower()) for item in existing}
+        fresh = [registry.snapshot(change).to_dict() for change in pending
+                 if change.key() not in known]
+        backups[BACKUP_PREFIX + tweak.id] = existing + fresh
         registry.save_backups(backups)
         if progress:
             progress("Applying %s..." % tweak.title)

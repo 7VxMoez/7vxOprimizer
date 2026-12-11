@@ -117,14 +117,14 @@ class GameLoopLauncherPage(BasePage):
         right = QVBoxLayout()
         right.setSpacing(8)
         right.addStretch(1)
-        self.launch_btn = GlowButton("LAUNCH GAMELOOP", size=(292, 58))
+        self.launch_btn = GlowButton("Launch GameLoop", size=(292, 58))
         self.launch_btn.clicked.connect(self._launch_clicked)
         right.addWidget(self.launch_btn)
 
-        self.status_pill = Pill("Checkingâ€¦")
+        self.status_pill = Pill("Checking…")
         right.addWidget(self.status_pill, 0, Qt.AlignHCenter)
 
-        self.status_note = QLabel("Checking the installed GameLoop executableâ€¦")
+        self.status_note = QLabel("Checking the installed GameLoop executable…")
         self.status_note.setObjectName("faint")
         self.status_note.setFont(font_for(8.3, 500))
         self.status_note.setWordWrap(True)
@@ -172,31 +172,31 @@ class GameLoopLauncherPage(BasePage):
 
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
-        self.browse_btn = QPushButton("BROWSE")
+        self.browse_btn = QPushButton("Browse")
         self.browse_btn.setObjectName("ghost")
         self.browse_btn.setCursor(Qt.PointingHandCursor)
         self.browse_btn.setMinimumHeight(38)
         self.browse_btn.clicked.connect(self._browse_clicked)
         buttons.addWidget(self.browse_btn)
 
-        self.detect_btn = QPushButton("AUTO-DETECT")
+        self.detect_btn = QPushButton("Auto-detect")
         self.detect_btn.setObjectName("ghost")
         self.detect_btn.setCursor(Qt.PointingHandCursor)
         self.detect_btn.setMinimumHeight(38)
         self.detect_btn.clicked.connect(self._detect_clicked)
         buttons.addWidget(self.detect_btn)
 
-        self.daemon_btn = QPushButton("START DAEMON")
+        self.daemon_btn = QPushButton("Start daemon")
         self.daemon_btn.setObjectName("ghost")
         self.daemon_btn.setCursor(Qt.PointingHandCursor)
         self.daemon_btn.setMinimumHeight(38)
         self.daemon_btn.setToolTip(
-            "Start GameLoop's QMEmulatorService if KILL GAMELOOP stopped it."
+            "Start GameLoop's QMEmulatorService if “Kill GameLoop” stopped it."
         )
         self.daemon_btn.clicked.connect(self._start_daemon_clicked)
         buttons.addWidget(self.daemon_btn)
 
-        self.refresh_btn = QPushButton("REFRESH STATUS")
+        self.refresh_btn = QPushButton("Refresh status")
         self.refresh_btn.setObjectName("ghost")
         self.refresh_btn.setCursor(Qt.PointingHandCursor)
         self.refresh_btn.setMinimumHeight(38)
@@ -218,7 +218,7 @@ class GameLoopLauncherPage(BasePage):
             "-vm 100.",
             "Leaves the GameLoop process running when you close 7vxOptimizer.",
             "Does not require an ADB device; it starts GameLoop directly.",
-            "If KILL GAMELOOP stopped QMEmulatorService, this page starts it "
+            "If “Kill GameLoop” stopped QMEmulatorService, this page starts it "
             "again before launch. That service is the daemon GameLoop reports "
             "when it is stopped.",
             "Windows may ask for administrator permission. Choose Yes so "
@@ -227,7 +227,7 @@ class GameLoopLauncherPage(BasePage):
             "If GameLoop is already running, close it first; this page will not "
             "silently create a second VM.",
         ):
-            line = QLabel("â€¢  " + text)
+            line = QLabel("•  " + text)
             line.setObjectName("sub")
             line.setFont(font_for(8.8, 500))
             line.setWordWrap(True)
@@ -256,7 +256,7 @@ class GameLoopLauncherPage(BasePage):
             )
         except gameloop.GameLoopError as exc:
             self._path = ""
-            self.path_label.setText("Not detected â€” use BROWSE or AUTO-DETECT")
+            self.path_label.setText("Not detected — use BROWSE or AUTO-DETECT")
             self.path_label.setToolTip(str(exc))
             self.path_pill.set_pill("Not found")
             self.tile_game.set_value(
@@ -293,7 +293,7 @@ class GameLoopLauncherPage(BasePage):
             )
             self.status_pill.set_pill("Ready")
             self.status_note.setText(
-                "Ready. Press LAUNCH GAMELOOP to start the -vm 100 VM."
+                "Ready. Press “Launch GameLoop” to start the -vm 100 VM."
             )
         else:
             self.tile_process.set_value(
@@ -320,11 +320,11 @@ class GameLoopLauncherPage(BasePage):
         self._busy = bool(busy)
         self.op.set_busy(busy)
         if busy:
-            self.launch_btn.setText("STARTINGâ€¦")
+            self.launch_btn.setText("Starting…")
             self.status_pill.set_pill("Working")
-            self.status_note.setText("Starting GameLoop and waiting for the VMâ€¦")
+            self.status_note.setText("Starting GameLoop and waiting for the VM…")
         else:
-            self.launch_btn.setText("LAUNCH GAMELOOP")
+            self.launch_btn.setText("Launch GameLoop")
         self._update_buttons()
 
     # ------------------------------------------------------------------ actions
@@ -341,7 +341,7 @@ class GameLoopLauncherPage(BasePage):
             return
         self.op.clear()
         self._set_busy(True)
-        self.op.set_status("Starting GameLoopâ€¦", "accent")
+        self.op.set_status("Starting GameLoop…", "accent")
         self._log("Starting %s -vm 100" % os.path.basename(self._path), "step")
         worker = self.win.start_task(
             self._launch_task, self._on_step, self._on_launch_done,
@@ -378,7 +378,7 @@ class GameLoopLauncherPage(BasePage):
         if result.running:
             self.op.set_status("GameLoop running", "ok")
             self._log(result.message, "ok")
-            self.win.toast("GameLoop launched Â· VM 100")
+            self.win.toast("GameLoop launched · VM 100")
             self.status_note.setText(
                 "GameLoop started with -vm 100. The Android VM is running."
             )
@@ -403,7 +403,7 @@ class GameLoopLauncherPage(BasePage):
             return
         self.op.clear()
         self._set_busy(True)
-        self.launch_btn.setText("STARTING DAEMON...")
+        self.launch_btn.setText("Starting daemon...")
         self.status_pill.set_pill("Daemon")
         self.status_note.setText(
             "Waiting for QMEmulatorService. Choose Yes on the Windows prompt."

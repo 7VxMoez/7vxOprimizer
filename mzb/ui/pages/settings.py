@@ -14,15 +14,17 @@ from ...core import adb
 from ...core.adb import ACTIVE_SAV_REMOTE, PACKAGE, AdbError
 from ...engine import backups
 from ..widgets import (
-    BrandMark, GlowButton, Panel, Pill, SectionTitle, font_for, h_line,
+    BrandMark, GlowButton, Panel, Pill, SectionTitle, SegmentedControl,
+    font_for, h_line,
 )
 from . import BasePage, page_root
 
 ACCENTS = (
-    ("cyan", "Cyan", "#22D3EE", "#3B82F6"),
-    ("blue", "Blue", "#3B82F6", "#22D3EE"),
-    ("violet", "Violet", "#8B5CF6", "#E879F9"),
-    ("emerald", "Emerald", "#34D399", "#22D3EE"),
+    ("amber", "Amber", "#FFC61A", "#F59E0B"),
+    ("violet", "Violet", "#A855F7", "#7C3AED"),
+    ("cyan", "Cyan", "#22D3EE", "#0891B2"),
+    ("blue", "Blue", "#60A5FA", "#3B82F6"),
+    ("emerald", "Emerald", "#34D399", "#10B981"),
 )
 
 
@@ -37,6 +39,9 @@ class SettingsPage(BasePage):
         self._build_ui()
         self._refresh_connection()
         self._refresh_swatches()
+        self.accent_control.currentIndexChanged.connect(
+            self._accent_index_changed
+        )
 
     # ------------------------------------------------------------------ build
     def _build_ui(self):
@@ -76,11 +81,11 @@ class SettingsPage(BasePage):
 
         buttons = QHBoxLayout()
         buttons.setSpacing(9)
-        self.connect_btn = GlowButton("CONNECT DEVICE", size=(220, 44))
+        self.connect_btn = GlowButton("Connect device", size=(220, 44))
         self.connect_btn.clicked.connect(self._connect_clicked)
         buttons.addWidget(self.connect_btn)
 
-        self.disconnect_btn = QPushButton("DISCONNECT")
+        self.disconnect_btn = QPushButton("Disconnect")
         self.disconnect_btn.setObjectName("ghost")
         self.disconnect_btn.setCursor(Qt.PointingHandCursor)
         self.disconnect_btn.setMinimumHeight(40)
@@ -103,27 +108,28 @@ class SettingsPage(BasePage):
             "Leave empty to auto-detect adb.exe (PATH / Android SDK / GameLoop)"
         )
         self.adb_edit.setText(str(self.state.get("adb_path", "") or ""))
+        self.adb_edit.setFixedHeight(40)
         self.adb_edit.returnPressed.connect(self._save_adb)
         adb_row.addWidget(self.adb_edit, 1)
 
-        browse = QPushButton("BROWSE")
+        browse = QPushButton("Browse")
         browse.setObjectName("ghost")
         browse.setCursor(Qt.PointingHandCursor)
-        browse.setMinimumHeight(36)
+        browse.setFixedHeight(40)
         browse.clicked.connect(self._browse_adb)
         adb_row.addWidget(browse)
 
-        detect = QPushButton("AUTO-DETECT")
+        detect = QPushButton("Auto-detect")
         detect.setObjectName("ghost")
         detect.setCursor(Qt.PointingHandCursor)
-        detect.setMinimumHeight(36)
+        detect.setFixedHeight(40)
         detect.clicked.connect(self._detect_adb)
         adb_row.addWidget(detect)
 
-        save = QPushButton("SAVE")
+        save = QPushButton("Save")
         save.setObjectName("ghost")
         save.setCursor(Qt.PointingHandCursor)
-        save.setMinimumHeight(36)
+        save.setFixedHeight(40)
         save.clicked.connect(self._save_adb)
         adb_row.addWidget(save)
         body.addLayout(adb_row)
@@ -161,40 +167,28 @@ class SettingsPage(BasePage):
         body.addWidget(eyebrow)
 
         note = QLabel(
-            "Cyan and blue are the default liquid-glass accents. The editor "
-            "keeps the same dark navy / violet glass language across pages."
+            "Amber on graphite is the default look. The segmented control "
+            "previews the highlight used across every page; switching it "
+            "updates the whole workspace instantly."
         )
         note.setObjectName("sub")
         note.setWordWrap(True)
         body.addWidget(note)
 
-        row = QHBoxLayout()
-        row.setSpacing(18)
-        for name, label, color, color2 in ACCENTS:
-            col = QVBoxLayout()
-            col.setSpacing(5)
-            swatch = QPushButton()
-            swatch.setFixedSize(38, 38)
-            swatch.setCursor(Qt.PointingHandCursor)
-            swatch.setToolTip("%s accent" % label)
-            swatch.clicked.connect(lambda _checked=False, n=name: self._set_accent(n))
-            swatch.setStyleSheet(
-                "QPushButton { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, "
-                "stop:0 %s, stop:1 %s); border-radius: 19px; "
-                "border: 2px solid rgba(255,255,255,0.14); }"
-                "QPushButton:hover { border-color: rgba(255,255,255,0.55); }"
-                % (color, color2)
-            )
-            self._swatches[name] = swatch
-            col.addWidget(swatch, 0, Qt.AlignHCenter)
-            caption = QLabel(label)
-            caption.setObjectName("faint")
-            caption.setFont(font_for(8.2, 600))
-            caption.setAlignment(Qt.AlignCenter)
-            col.addWidget(caption)
-            row.addLayout(col)
-        row.addStretch(1)
-        body.addLayout(row)
+        self.accent_control = SegmentedControl(
+            [label for _name, label, _color, _color2 in ACCENTS]
+        )
+        self.accent_control.setMinimumHeight(48)
+        body.addWidget(self.accent_control)
+
+        helper = QLabel(
+            "Tip: click a segment or use the arrow keys while the control is "
+            "focused. The selection is saved immediately."
+        )
+        helper.setObjectName("faint")
+        helper.setFont(font_for(8.4, 500))
+        helper.setWordWrap(True)
+        body.addWidget(helper)
 
         self.auto_check = QCheckBox(
             "Connect automatically when the editor opens"
@@ -323,7 +317,7 @@ class SettingsPage(BasePage):
                     info.display_name, info.serial, info.android or "unknown",
                 )
             )
-            self.connect_btn.setText("RECONNECT")
+            self.connect_btn.setText("Reconnect")
             self.disconnect_btn.setEnabled(True)
         else:
             self.conn_pill.set_pill("Not connected")
@@ -332,7 +326,7 @@ class SettingsPage(BasePage):
                 "debugging, connect the USB cable, then accept the authorization "
                 "prompt on the phone."
             )
-            self.connect_btn.setText("CONNECT DEVICE")
+            self.connect_btn.setText("Connect device")
             self.disconnect_btn.setEnabled(False)
 
     def _connect_clicked(self):
@@ -398,20 +392,19 @@ class SettingsPage(BasePage):
         self.win.toast("%s accent applied" % name.title())
 
     def _refresh_swatches(self):
-        selected = str(self.state.get("accent", "cyan"))
-        for name, button in self._swatches.items():
-            # preserve the gradient, only change the selection rim
-            base = next((item for item in ACCENTS if item[0] == name), ACCENTS[0])
-            color, color2 = base[2], base[3]
-            border = "rgba(255,255,255,0.92)" if name == selected else "rgba(255,255,255,0.14)"
-            width = "3px" if name == selected else "2px"
-            button.setStyleSheet(
-                "QPushButton { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, "
-                "stop:0 %s, stop:1 %s); border-radius: 19px; "
-                "border: %s solid %s; }"
-                "QPushButton:hover { border-color: rgba(255,255,255,0.70); }"
-                % (color, color2, width, border)
-            )
+        selected = str(self.state.get("accent", "amber"))
+        index = next(
+            (i for i, item in enumerate(ACCENTS) if item[0] == selected), 0
+        )
+        control = getattr(self, "accent_control", None)
+        if control is not None:
+            control.setCurrentIndex(index, animate=False)
+
+    def _accent_index_changed(self, index: int):
+        if 0 <= index < len(ACCENTS):
+            name = ACCENTS[index][0]
+            if name != str(self.state.get("accent", "")):
+                self._set_accent(name)
 
     def _toggle_auto_connect(self, checked: bool):
         self.state.set("auto_connect", bool(checked))

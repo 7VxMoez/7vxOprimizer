@@ -17,10 +17,7 @@ from . import BasePage, page_root
 class GameLoopSettingsPage(BasePage):
     nav_id = "gameloop_settings"
     title = "GameLoop Settings"
-    subtitle = (
-        "General, display, audio, device, resolution, quality and FPS \u2014 "
-        "real registry values with exact restore"
-    )
+    subtitle = "Real GameLoop registry options with exact restore"
 
     def __init__(self, win):
         super().__init__(win)
@@ -57,14 +54,14 @@ class GameLoopSettingsPage(BasePage):
         self.backup_note.setWordWrap(True)
         top.addWidget(self.state_pill)
         top.addWidget(self.backup_note, 1)
-        self.restore_btn = QPushButton("RESTORE LAST APPLIED")
+        self.restore_btn = QPushButton("Restore last applied")
         self.restore_btn.setObjectName("ghost")
         self.restore_btn.setCursor(Qt.PointingHandCursor)
         self.restore_btn.setFixedHeight(30)
         self.restore_btn.setFont(font_for(8.0, 700))
         self.restore_btn.clicked.connect(self._restore_last)
         top.addWidget(self.restore_btn)
-        self.refresh_btn = QPushButton("REFRESH FROM REGISTRY")
+        self.refresh_btn = QPushButton("Refresh from registry")
         self.refresh_btn.setObjectName("ghost")
         self.refresh_btn.setCursor(Qt.PointingHandCursor)
         self.refresh_btn.setFixedHeight(30)
@@ -83,7 +80,7 @@ class GameLoopSettingsPage(BasePage):
         lay.addWidget(self.op)
 
         apply_row = QHBoxLayout()
-        self.apply_btn = GlowButton("APPLY GAMELOOP SETTINGS")
+        self.apply_btn = GlowButton("Apply GameLoop settings")
         self.apply_btn.setMinimumHeight(44)
         self.apply_btn.clicked.connect(self._apply)
         apply_row.addWidget(self.apply_btn, 1)
@@ -345,7 +342,7 @@ class GameLoopSettingsPage(BasePage):
         self.audio_note.setObjectName("faint")
         self.audio_note.setFont(font_for(7.9, 500))
         self.audio_note.setWordWrap(True)
-        self.audio_refresh_btn = QPushButton("RESCAN AUDIO DEVICES")
+        self.audio_refresh_btn = QPushButton("Rescan audio devices")
         self.audio_refresh_btn.setObjectName("ghost")
         self.audio_refresh_btn.setCursor(Qt.PointingHandCursor)
         self.audio_refresh_btn.setFixedHeight(29)

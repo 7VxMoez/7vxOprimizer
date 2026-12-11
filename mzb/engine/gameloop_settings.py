@@ -728,7 +728,7 @@ def apply_settings(
 
     snapshots = [registry.snapshot(change) for change in changes]
     # Save the snapshot *before* writing.  If the process is interrupted during
-    # the apply, or a later rollback fails, RESTORE LAST APPLIED still has the
+    # the apply, or a later rollback fails, “Restore last applied” still has the
     # exact previous values.
     try:
         entry = _push_backup(snapshots, changes, backup_file)
@@ -754,7 +754,7 @@ def apply_settings(
             raise
         raise SettingsError(
             "%s\n\nAutomatic rollback also failed. The pre-apply snapshot was "
-            "kept; use RESTORE LAST APPLIED to try again." % exc
+            "kept; use “Restore last applied” to try again." % exc
         ) from exc
 
     message = (

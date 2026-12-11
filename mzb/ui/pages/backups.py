@@ -73,18 +73,18 @@ class BackupsPage(BasePage):
 
         row = QHBoxLayout()
         row.setSpacing(9)
-        self.create_btn = GlowButton("CREATE BACKUP NOW", size=(244, 52))
+        self.create_btn = GlowButton("Create backup now", size=(244, 52))
         self.create_btn.clicked.connect(self._create_clicked)
         row.addWidget(self.create_btn)
 
-        self.refresh_btn = QPushButton("REFRESH")
+        self.refresh_btn = QPushButton("Refresh")
         self.refresh_btn.setObjectName("ghost")
         self.refresh_btn.setCursor(Qt.PointingHandCursor)
         self.refresh_btn.setMinimumHeight(42)
         self.refresh_btn.clicked.connect(self._refresh_list)
         row.addWidget(self.refresh_btn)
 
-        self.open_btn = QPushButton("OPEN BACKUP FOLDER")
+        self.open_btn = QPushButton("Open backup folder")
         self.open_btn.setObjectName("ghost")
         self.open_btn.setCursor(Qt.PointingHandCursor)
         self.open_btn.setMinimumHeight(42)
@@ -143,7 +143,7 @@ class BackupsPage(BasePage):
             self._add_empty(
                 "No backups yet",
                 "A verified backup is created automatically before every apply. "
-                "You can also choose CREATE BACKUP NOW.",
+                "You can also choose “Create backup now”.",
             )
             return
 
@@ -210,7 +210,7 @@ class BackupsPage(BasePage):
 
         buttons = QHBoxLayout()
         buttons.setSpacing(6)
-        verify = QPushButton("VERIFY")
+        verify = QPushButton("Verify")
         verify.setObjectName("ghost")
         verify.setCursor(Qt.PointingHandCursor)
         verify.setMinimumHeight(30)
@@ -219,7 +219,7 @@ class BackupsPage(BasePage):
         )
         buttons.addWidget(verify)
 
-        restore = QPushButton("RESTORE")
+        restore = QPushButton("Restore")
         restore.setObjectName("ghost")
         restore.setCursor(Qt.PointingHandCursor)
         restore.setMinimumHeight(30)

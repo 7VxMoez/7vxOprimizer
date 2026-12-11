@@ -199,7 +199,7 @@ class DeepCleanPage(BasePage):
         left.addWidget(title)
 
         copy = QLabel(
-            "CLEAN ALL scans the fixed safe list below, reports how much is "
+            "“Clean all” scans the fixed safe list below, reports how much is "
             "reclaimable, and then deletes only those temporary files and "
             "caches. It also empties the Recycle Bin and flushes the DNS "
             "resolver cache.\n\n"
@@ -232,7 +232,7 @@ class DeepCleanPage(BasePage):
         self.total_sub.setAlignment(Qt.AlignCenter)
         right.addWidget(self.total_sub)
 
-        self.clean_btn = QPushButton("CLEAN ALL")
+        self.clean_btn = QPushButton("Clean all")
         self.clean_btn.setObjectName("danger")
         self.clean_btn.setCursor(Qt.PointingHandCursor)
         self.clean_btn.setMinimumSize(286, 58)
@@ -240,7 +240,7 @@ class DeepCleanPage(BasePage):
         self.clean_btn.clicked.connect(self._clean_all_clicked)
         right.addWidget(self.clean_btn)
 
-        self.refresh_btn = QPushButton("REFRESH SIZES")
+        self.refresh_btn = QPushButton("Refresh sizes")
         self.refresh_btn.setObjectName("ghost")
         self.refresh_btn.setCursor(Qt.PointingHandCursor)
         self.refresh_btn.setMinimumHeight(36)
@@ -268,7 +268,7 @@ class DeepCleanPage(BasePage):
         body.addLayout(head)
 
         note = QLabel(
-            "These are the only locations CLEAN ALL can write to. Files that "
+            "These are the only locations “Clean all” can write to. Files that "
             "are not part of these caches are left alone."
         )
         note.setObjectName("faint")
@@ -338,14 +338,14 @@ class DeepCleanPage(BasePage):
 
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
-        self.choose_btn = QPushButton("SELECT FOLDER")
+        self.choose_btn = QPushButton("Select folder")
         self.choose_btn.setObjectName("ghost")
         self.choose_btn.setCursor(Qt.PointingHandCursor)
         self.choose_btn.setMinimumHeight(38)
         self.choose_btn.clicked.connect(self._choose_folder)
         buttons.addWidget(self.choose_btn)
 
-        self.clean_folder_btn = QPushButton("CLEAN SELECTED FOLDER")
+        self.clean_folder_btn = QPushButton("Clean selected folder")
         self.clean_folder_btn.setObjectName("danger")
         self.clean_folder_btn.setCursor(Qt.PointingHandCursor)
         self.clean_folder_btn.setMinimumHeight(38)

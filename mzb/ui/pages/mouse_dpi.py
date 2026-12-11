@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from ...core.utils import data_dir
 from ...engine import mouse_profiles as mp
 from ...engine import mouse_settings as ms
-from ..widgets import GlowButton, OperationPanel, Panel, Pill, SectionTitle, font_for
+from ..widgets import GlowButton, OperationPanel, Panel, Pill, SectionTitle, font_for, nice_label
 from . import BasePage, page_root
 
 
@@ -58,14 +58,14 @@ class MouseDpiPage(BasePage):
         self.backup_note.setWordWrap(True)
         top.addWidget(self.state_pill)
         top.addWidget(self.backup_note, 1)
-        self.restore_btn = QPushButton("RESTORE LAST APPLIED")
+        self.restore_btn = QPushButton("Restore last applied")
         self.restore_btn.setObjectName("ghost")
         self.restore_btn.setCursor(Qt.PointingHandCursor)
         self.restore_btn.setFixedHeight(30)
         self.restore_btn.setFont(font_for(8.0, 700))
         self.restore_btn.clicked.connect(self._restore_last)
         top.addWidget(self.restore_btn)
-        self.refresh_btn = QPushButton("REFRESH FROM WINDOWS")
+        self.refresh_btn = QPushButton("Refresh from Windows")
         self.refresh_btn.setObjectName("ghost")
         self.refresh_btn.setCursor(Qt.PointingHandCursor)
         self.refresh_btn.setFixedHeight(30)
@@ -83,14 +83,14 @@ class MouseDpiPage(BasePage):
         lay.addWidget(self.op)
 
         apply_row = QHBoxLayout()
-        self.defaults_btn = QPushButton("WINDOWS DEFAULTS")
+        self.defaults_btn = QPushButton("Windows defaults")
         self.defaults_btn.setObjectName("ghost")
         self.defaults_btn.setCursor(Qt.PointingHandCursor)
         self.defaults_btn.setMinimumHeight(44)
         self.defaults_btn.setFont(font_for(8.5, 700))
         self.defaults_btn.clicked.connect(self._use_defaults)
         apply_row.addWidget(self.defaults_btn)
-        self.apply_btn = GlowButton("APPLY MOUSE SETTINGS")
+        self.apply_btn = GlowButton("Apply mouse settings")
         self.apply_btn.setMinimumHeight(44)
         self.apply_btn.clicked.connect(self._apply)
         apply_row.addWidget(self.apply_btn, 3)
@@ -99,7 +99,7 @@ class MouseDpiPage(BasePage):
         note = QLabel(
             "One Apply writes only the changed Windows values and makes them "
             "active immediately. Hardware DPI and in-game sensitivity are saved "
-            "locally as a reference only. Use RESTORE LAST APPLIED to put the "
+            "locally as a reference only. Use “Restore last applied” to put the "
             "exact previous Windows values back. No game files, anti-cheat "
             "components or vendor-driver profiles are touched."
         )
@@ -165,11 +165,11 @@ class MouseDpiPage(BasePage):
 
     @staticmethod
     def _ghost(text: str):
-        button = QPushButton(text)
+        button = QPushButton(nice_label(text))
         button.setObjectName("ghost")
         button.setCursor(Qt.PointingHandCursor)
-        button.setFixedHeight(30)
-        button.setFont(font_for(8.0, 700))
+        button.setFixedHeight(34)
+        button.setFont(font_for(9.0, 600))
         return button
 
     @staticmethod

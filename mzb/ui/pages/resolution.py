@@ -124,7 +124,7 @@ class ResolutionPage(BasePage):
         self.monitor_combo.currentIndexChanged.connect(self._monitor_changed)
         row.addWidget(self.monitor_combo, 1)
 
-        self.scan_btn = QPushButton("SCAN MONITORS")
+        self.scan_btn = QPushButton("Scan monitors")
         self.scan_btn.setObjectName("ghost")
         self.scan_btn.setCursor(Qt.PointingHandCursor)
         self.scan_btn.setMinimumHeight(38)
@@ -138,7 +138,7 @@ class ResolutionPage(BasePage):
         body.addWidget(self.monitor_note)
         body.addWidget(h_line())
 
-        self.match_btn = QPushButton("MATCH MY DESKTOP RESOLUTION   OFF")
+        self.match_btn = QPushButton("Match my desktop resolution   Off")
         self.match_btn.setObjectName("ghost")
         self.match_btn.setCheckable(True)
         self.match_btn.setCursor(Qt.PointingHandCursor)
@@ -184,14 +184,14 @@ class ResolutionPage(BasePage):
 
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.add_current_btn = QPushButton("ADD THIS RESOLUTION")
+        self.add_current_btn = QPushButton("Add this resolution")
         self.add_current_btn.setObjectName("ghost")
         self.add_current_btn.setCursor(Qt.PointingHandCursor)
         self.add_current_btn.setMinimumHeight(38)
         self.add_current_btn.clicked.connect(self._add_current)
         row.addWidget(self.add_current_btn)
 
-        self.restore_btn = QPushButton("RESTORE PREVIOUS")
+        self.restore_btn = QPushButton("Restore previous")
         self.restore_btn.setObjectName("ghost")
         self.restore_btn.setCursor(Qt.PointingHandCursor)
         self.restore_btn.setMinimumHeight(38)
@@ -263,14 +263,14 @@ class ResolutionPage(BasePage):
         self.height_spin.setPrefix("H  ")
         row.addWidget(self.height_spin)
 
-        add = QPushButton("ADD TO LIST")
+        add = QPushButton("Add to list")
         add.setObjectName("ghost")
         add.setCursor(Qt.PointingHandCursor)
         add.setMinimumHeight(38)
         add.clicked.connect(self._add_custom)
         row.addWidget(add)
 
-        apply = QPushButton("APPLY CUSTOM")
+        apply = QPushButton("Apply custom")
         apply.setObjectName("primary")
         apply.setCursor(Qt.PointingHandCursor)
         apply.setMinimumHeight(38)
@@ -296,7 +296,7 @@ class ResolutionPage(BasePage):
         eyebrow.setFont(font_for(7.8, 800, spacing=1.4))
         body.addWidget(eyebrow)
 
-        self.stretch_btn = QPushButton("STRETCH TO FILL / REMOVE BLACK BARS   OFF")
+        self.stretch_btn = QPushButton("Stretch to fill / remove black bars   Off")
         self.stretch_btn.setObjectName("ghost")
         self.stretch_btn.setCheckable(True)
         self.stretch_btn.setCursor(Qt.PointingHandCursor)
@@ -315,7 +315,7 @@ class ResolutionPage(BasePage):
         stretch_note.setWordWrap(True)
         body.addWidget(stretch_note)
 
-        self.gpu_btn = QPushButton("GPU SCALING / HIGH-PERFORMANCE + VRR   OFF")
+        self.gpu_btn = QPushButton("GPU scaling / high-performance + VRR   Off")
         self.gpu_btn.setObjectName("ghost")
         self.gpu_btn.setCheckable(True)
         self.gpu_btn.setCursor(Qt.PointingHandCursor)
@@ -333,7 +333,7 @@ class ResolutionPage(BasePage):
         gpu_note.setWordWrap(True)
         body.addWidget(gpu_note)
 
-        help_btn = QPushButton("GPU SCALING HELP")
+        help_btn = QPushButton("GPU scaling help")
         help_btn.setObjectName("ghost")
         help_btn.setCursor(Qt.PointingHandCursor)
         help_btn.setMinimumHeight(36)
@@ -431,7 +431,7 @@ class ResolutionPage(BasePage):
             self.grid_pill.set_pill("No monitor")
             self.monitor_note.setText(
                 "Windows did not report a display monitor. Resolution writes "
-                "are disabled until SCAN MONITORS finds one."
+                "are disabled until “Scan monitors” finds one."
             )
         self._rebuild_grid()
         self._update_buttons()
@@ -500,7 +500,7 @@ class ResolutionPage(BasePage):
             missing = not bool(name)
             self.add_current_btn.setEnabled(missing)
             self.add_current_btn.setText(
-                "ADD THIS RESOLUTION" if missing else "ALREADY IN LIST"
+                "Add this resolution" if missing else "Already in list"
             )
         self.restore_btn.setEnabled(display.previous_resolution() is not None)
         self._refresh_match_button()
@@ -525,7 +525,7 @@ class ResolutionPage(BasePage):
         try:
             self.match_btn.setChecked(enabled)
             self.match_btn.setText(
-                "MATCH MY DESKTOP RESOLUTION   %s" % ("ON" if enabled else "OFF")
+                "Match my desktop resolution   %s" % ("On" if enabled else "Off")
             )
             self.match_btn.setEnabled(possible or enabled)
         finally:
@@ -610,7 +610,7 @@ class ResolutionPage(BasePage):
 
         row = QHBoxLayout()
         row.setSpacing(6)
-        apply_btn = QPushButton("APPLY")
+        apply_btn = QPushButton("Apply")
         apply_btn.setObjectName("ghost")
         apply_btn.setCursor(Qt.PointingHandCursor)
         apply_btn.setMinimumHeight(32)
@@ -620,7 +620,7 @@ class ResolutionPage(BasePage):
         )
         row.addWidget(apply_btn)
         if item.get("custom"):
-            remove = QPushButton("REMOVE")
+            remove = QPushButton("Remove")
             remove.setObjectName("danger")
             remove.setCursor(Qt.PointingHandCursor)
             remove.setMinimumHeight(32)
@@ -644,7 +644,7 @@ class ResolutionPage(BasePage):
         if gameloop.is_running():
             QMessageBox.warning(
                 self, "Close GameLoop first",
-                "GameLoop is running. Close it (or use the KILL GAMELOOP button "
+                "GameLoop is running. Close it (or use the “Kill GameLoop” button "
                 "on the Dashboard) before applying a VM resolution.\n\n"
                 "GameLoop may overwrite the registry value when it exits, so "
                 "the app will not pretend the change was persisted while it is "
@@ -789,7 +789,7 @@ class ResolutionPage(BasePage):
         if gameloop.is_running():
             QMessageBox.warning(
                 self, "Close GameLoop first",
-                "GameLoop is running. Close it (or use the KILL GAMELOOP "
+                "GameLoop is running. Close it (or use the “Kill GameLoop” "
                 "button on the Dashboard) before restoring the previous VM "
                 "resolution.",
             )
@@ -814,7 +814,7 @@ class ResolutionPage(BasePage):
         self.state.set("match_desktop_resolution", bool(checked))
         self.state.save_settings()
         self.match_btn.setText(
-            "MATCH MY DESKTOP RESOLUTION   %s" % ("ON" if checked else "OFF")
+            "Match my desktop resolution   %s" % ("On" if checked else "Off")
         )
         if checked:
             monitor = self._selected_monitor()
@@ -826,7 +826,7 @@ class ResolutionPage(BasePage):
                     "Close GameLoop before matching the desktop resolution.")
                 QMessageBox.warning(
                     self, "Close GameLoop first",
-                    "GameLoop is running. Close it (or use the KILL GAMELOOP "
+                    "GameLoop is running. Close it (or use the “Kill GameLoop” "
                     "button on the Dashboard) before changing the VM "
                     "resolution.",
                 )
@@ -863,7 +863,7 @@ class ResolutionPage(BasePage):
         self._updating = True
         try:
             self.match_btn.setChecked(False)
-            self.match_btn.setText("MATCH MY DESKTOP RESOLUTION   OFF")
+            self.match_btn.setText("Match my desktop resolution   Off")
         finally:
             self._updating = False
         self.state.set("match_desktop_resolution", False)
@@ -879,9 +879,9 @@ class ResolutionPage(BasePage):
             gpu = display.gpu_scaling_enabled()
             self.stretch_btn.setChecked(stretch)
             self.gpu_btn.setChecked(gpu)
-            self._set_toggle_text(self.stretch_btn, "STRETCH TO FILL / REMOVE BLACK BARS",
+            self._set_toggle_text(self.stretch_btn, "Stretch to fill / remove black bars",
                                   stretch)
-            self._set_toggle_text(self.gpu_btn, "GPU SCALING / HIGH-PERFORMANCE + VRR",
+            self._set_toggle_text(self.gpu_btn, "GPU scaling / high-performance + VRR",
                                   gpu)
         except Exception:
             pass
@@ -890,12 +890,12 @@ class ResolutionPage(BasePage):
 
     @staticmethod
     def _set_toggle_text(button: QPushButton, base: str, checked: bool):
-        button.setText("%s   %s" % (base, "ON" if checked else "OFF"))
+        button.setText("%s   %s" % (base, "On" if checked else "Off"))
 
     def _stretch_toggled(self, checked: bool):
         if self._updating:
             return
-        self._set_toggle_text(self.stretch_btn, "STRETCH TO FILL / REMOVE BLACK BARS",
+        self._set_toggle_text(self.stretch_btn, "Stretch to fill / remove black bars",
                               checked)
         try:
             display.set_stretch_to_fill(checked)
@@ -903,7 +903,7 @@ class ResolutionPage(BasePage):
             self._updating = True
             self.stretch_btn.setChecked(not checked)
             self._set_toggle_text(self.stretch_btn,
-                                  "STRETCH TO FILL / REMOVE BLACK BARS",
+                                  "Stretch to fill / remove black bars",
                                   not checked)
             self._updating = False
             self.win.toast(str(exc), "error")
@@ -914,7 +914,7 @@ class ResolutionPage(BasePage):
     def _gpu_toggled(self, checked: bool):
         if self._updating:
             return
-        self._set_toggle_text(self.gpu_btn, "GPU SCALING / HIGH-PERFORMANCE + VRR",
+        self._set_toggle_text(self.gpu_btn, "GPU scaling / high-performance + VRR",
                               checked)
         try:
             display.set_gpu_scaling(checked)
@@ -922,7 +922,7 @@ class ResolutionPage(BasePage):
             self._updating = True
             self.gpu_btn.setChecked(not checked)
             self._set_toggle_text(self.gpu_btn,
-                                  "GPU SCALING / HIGH-PERFORMANCE + VRR",
+                                  "GPU scaling / high-performance + VRR",
                                   not checked)
             self._updating = False
             self.win.toast(str(exc), "error")

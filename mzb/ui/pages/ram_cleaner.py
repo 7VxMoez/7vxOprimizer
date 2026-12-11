@@ -102,11 +102,11 @@ class RamCleanerPage(BasePage):
         self.available_sub.setAlignment(Qt.AlignCenter)
         right.addWidget(self.available_sub)
 
-        self.clean_btn = GlowButton("FREE UP RAM", size=(286, 54))
+        self.clean_btn = GlowButton("Free up RAM", size=(286, 54))
         self.clean_btn.clicked.connect(lambda: self._clean(False))
         right.addWidget(self.clean_btn)
 
-        self.deep_btn = QPushButton("DEEP CLEAN (ADMIN)")
+        self.deep_btn = QPushButton("Deep clean (admin)")
         self.deep_btn.setObjectName("ghost")
         self.deep_btn.setCursor(Qt.PointingHandCursor)
         self.deep_btn.setMinimumHeight(36)
@@ -114,7 +114,7 @@ class RamCleanerPage(BasePage):
         self.deep_btn.clicked.connect(lambda: self._clean(True))
         right.addWidget(self.deep_btn)
 
-        self.refresh_btn = QPushButton("REFRESH")
+        self.refresh_btn = QPushButton("Refresh")
         self.refresh_btn.setObjectName("ghost")
         self.refresh_btn.setCursor(Qt.PointingHandCursor)
         self.refresh_btn.setMinimumHeight(34)

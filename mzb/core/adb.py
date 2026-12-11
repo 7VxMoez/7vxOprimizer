@@ -245,7 +245,7 @@ def _friendly(text: str) -> str:
             "GameLoop or another Android tool may already be using adb.exe on "
             "port 5037. Close other Android tools, then press Connect again. "
             "If GameLoop was just killed, open the GameLoop Launcher page and "
-            "press START DAEMON, then reconnect."
+            "press “Start daemon”, then reconnect."
         )
     return (text or "ADB command failed.").strip()
 

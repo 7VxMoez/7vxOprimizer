@@ -318,7 +318,7 @@ def selected_monitor(device: str = "") -> MonitorInfo:
     if not monitors:
         raise DisplayError(
             "Windows did not report a display monitor.\n\n"
-            "Use SCAN MONITORS again after the display is awake."
+            "Use “Scan monitors” again after the display is awake."
         )
     if device:
         for monitor in monitors:
@@ -433,7 +433,7 @@ def test_display_mode(device: str, width: int, height: int,
     if device and monitor.device.lower() != str(device).lower():
         raise DisplayError(
             "The selected display is no longer connected:\n%s\n\n"
-            "Use SCAN DISPLAYS to refresh the monitor list." % device
+            "Use “Scan displays” to refresh the monitor list." % device
         )
     width, height, refresh = _validate_display_mode(width, height, refresh)
     code = _change_display_mode(monitor.device, width, height, refresh, CDS_TEST)
@@ -532,7 +532,7 @@ def apply_display_mode(device: str, width: int, height: int,
     if device and monitor.device.lower() != str(device).lower():
         raise DisplayError(
             "The selected display is no longer connected:\n%s\n\n"
-            "Use SCAN DISPLAYS to refresh the monitor list." % device
+            "Use “Scan displays” to refresh the monitor list." % device
         )
     width, height, refresh = _validate_display_mode(width, height, refresh)
     refresh = refresh or monitor.refresh

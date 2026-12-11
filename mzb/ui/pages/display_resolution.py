@@ -64,7 +64,7 @@ class KeepDisplayDialog(QDialog):
 
         row = QHBoxLayout()
         row.setSpacing(9)
-        keep_btn = QPushButton("KEEP CHANGES")
+        keep_btn = QPushButton("Keep changes")
         keep_btn.setObjectName("primary")
         keep_btn.setCursor(Qt.PointingHandCursor)
         keep_btn.setMinimumHeight(42)
@@ -72,7 +72,7 @@ class KeepDisplayDialog(QDialog):
         keep_btn.clicked.connect(self.accept)
         row.addWidget(keep_btn, 1)
 
-        revert_btn = QPushButton("REVERT")
+        revert_btn = QPushButton("Revert")
         revert_btn.setObjectName("danger")
         revert_btn.setCursor(Qt.PointingHandCursor)
         revert_btn.setMinimumHeight(42)
@@ -167,7 +167,7 @@ class DisplayResolutionPage(BasePage):
         self.monitor_combo.currentIndexChanged.connect(self._monitor_changed)
         row.addWidget(self.monitor_combo, 1)
 
-        self.scan_btn = QPushButton("SCAN DISPLAYS")
+        self.scan_btn = QPushButton("Scan displays")
         self.scan_btn.setObjectName("ghost")
         self.scan_btn.setCursor(Qt.PointingHandCursor)
         self.scan_btn.setMinimumHeight(38)
@@ -207,14 +207,14 @@ class DisplayResolutionPage(BasePage):
 
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.restore_btn = QPushButton("RESTORE PREVIOUS DISPLAY MODE")
+        self.restore_btn = QPushButton("Restore previous display mode")
         self.restore_btn.setObjectName("ghost")
         self.restore_btn.setCursor(Qt.PointingHandCursor)
         self.restore_btn.setMinimumHeight(38)
         self.restore_btn.clicked.connect(self._restore_previous)
         row.addWidget(self.restore_btn)
 
-        settings_btn = QPushButton("OPEN WINDOWS DISPLAY SETTINGS")
+        settings_btn = QPushButton("Open Windows display settings")
         settings_btn.setObjectName("ghost")
         settings_btn.setCursor(Qt.PointingHandCursor)
         settings_btn.setMinimumHeight(38)
@@ -252,7 +252,7 @@ class DisplayResolutionPage(BasePage):
 
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.gl_select_btn = QPushButton("SELECT GAMELOOP SIZE IN LIST")
+        self.gl_select_btn = QPushButton("Select GameLoop size in list")
         self.gl_select_btn.setObjectName("ghost")
         self.gl_select_btn.setCursor(Qt.PointingHandCursor)
         self.gl_select_btn.setMinimumHeight(38)
@@ -293,14 +293,14 @@ class DisplayResolutionPage(BasePage):
 
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
-        self.test_btn = QPushButton("TEST MODE")
+        self.test_btn = QPushButton("Test mode")
         self.test_btn.setObjectName("ghost")
         self.test_btn.setCursor(Qt.PointingHandCursor)
         self.test_btn.setMinimumHeight(40)
         self.test_btn.clicked.connect(self._test_selected)
         buttons.addWidget(self.test_btn)
 
-        self.apply_btn = GlowButton("APPLY DISPLAY MODE", size=(248, 44))
+        self.apply_btn = GlowButton("Apply display mode", size=(248, 44))
         self.apply_btn.clicked.connect(self._apply_selected)
         buttons.addWidget(self.apply_btn)
         buttons.addStretch(1)
@@ -351,14 +351,14 @@ class DisplayResolutionPage(BasePage):
 
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
-        self.custom_test_btn = QPushButton("TEST CUSTOM")
+        self.custom_test_btn = QPushButton("Test custom")
         self.custom_test_btn.setObjectName("ghost")
         self.custom_test_btn.setCursor(Qt.PointingHandCursor)
         self.custom_test_btn.setMinimumHeight(40)
         self.custom_test_btn.clicked.connect(self._test_custom)
         buttons.addWidget(self.custom_test_btn)
 
-        self.custom_apply_btn = QPushButton("APPLY CUSTOM")
+        self.custom_apply_btn = QPushButton("Apply custom")
         self.custom_apply_btn.setObjectName("primary")
         self.custom_apply_btn.setCursor(Qt.PointingHandCursor)
         self.custom_apply_btn.setMinimumHeight(40)
@@ -434,7 +434,7 @@ class DisplayResolutionPage(BasePage):
             self.monitor_pill.set_pill("Not found")
             self.monitor_note.setText(
                 "Windows did not report a display monitor. Display changes are "
-                "disabled until SCAN DISPLAYS finds one."
+                "disabled until “Scan displays” finds one."
             )
         self._refresh_current()
         self._refresh_game_loop()
@@ -462,7 +462,7 @@ class DisplayResolutionPage(BasePage):
         if monitor is None:
             self.current_pill.set_pill("No display")
             self.current_label.setText("No active Windows display was found.")
-            self.current_sub.setText("Use SCAN DISPLAYS to refresh.")
+            self.current_sub.setText("Use “Scan displays” to refresh.")
             self.restore_btn.setEnabled(False)
             return
         current = display.DisplayMode(
@@ -512,11 +512,11 @@ class DisplayResolutionPage(BasePage):
         previous = display.previous_display_mode()
         if previous is None:
             self.restore_btn.setEnabled(False)
-            self.restore_btn.setText("RESTORE PREVIOUS DISPLAY MODE")
+            self.restore_btn.setText("Restore previous display mode")
         else:
             _device, mode = previous
             self.restore_btn.setEnabled(not self._busy)
-            self.restore_btn.setText("RESTORE PREVIOUS  \u00b7  %s" % mode.text)
+            self.restore_btn.setText("Restore previous  \u00b7  %s" % mode.text)
 
     # ------------------------------------------------------------------ mode list
     def _rebuild_mode_list(self):

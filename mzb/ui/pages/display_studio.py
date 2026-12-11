@@ -15,9 +15,13 @@ from PySide6.QtWidgets import (
 
 from ...engine import performance_monitor as pm
 from ...engine import visual_tuning as vt
+from .. import theme
+from ..fps_overlay import PaintedMonitor, render_preview
+from ..hotkey_field import HotkeyField
 from ..overlay import MonitorOverlay, VisualTintOverlay
 from ..widgets import (
     GlowButton, OperationPanel, Panel, Pill, SectionTitle, font_for, h_line,
+    nice_label,
 )
 from . import BasePage, page_root
 
@@ -265,10 +269,49 @@ class ColorReferenceWidget(QWidget):
         painter.end()
 
 
+class _StyleTile(QPushButton):
+    """Gallery button with a rendered preview of one overlay style."""
+
+    def __init__(self, style: str, label: str, parent=None):
+        super().__init__(parent)
+        self.style_key = style
+        self.setObjectName("ghost")
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedSize(206, 152)
+        self.setToolTip(label)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(7, 7, 7, 5)
+        lay.setSpacing(3)
+        self.image = QLabel()
+        self.image.setAlignment(Qt.AlignCenter)
+        self.image.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        lay.addWidget(self.image, 1)
+        text = QLabel(label)
+        text.setAlignment(Qt.AlignCenter)
+        text.setObjectName("faint")
+        text.setFont(font_for(7.8, 700))
+        text.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        lay.addWidget(text)
+
+    def paint_preview(self, color: str):
+        if self.style_key == "tiles":
+            pix = render_preview("text", color, 190, 112)
+            painter = QPainter(pix)
+            painter.fillRect(pix.rect(), QColor(22, 24, 28, 200))
+            painter.setPen(QColor("#F3F1EA"))
+            painter.setFont(font_for(9.0, 800))
+            painter.drawText(pix.rect(), Qt.AlignCenter, "Your own sensor tiles\n(pick sensors below)")
+            painter.end()
+        else:
+            pix = render_preview(self.style_key, color, 190, 112)
+        self.image.setPixmap(pix)
+
+
 class DisplayStudioPage(BasePage):
     nav_id = "display_studio"
-    title = "Overlay & Visuals"
-    subtitle = "Measured monitor, game-filter presets and reversible display color"
+    title = "FPS Overlay & Visuals"
+    subtitle = "In-game FPS overlay styles, benchmark, screen filters and display color"
 
     def __init__(self, win):
         super().__init__(win)
@@ -304,13 +347,16 @@ class DisplayStudioPage(BasePage):
     def _build_ui(self):
         content, lay, scroll = page_root()
         lay.addWidget(SectionTitle(
-            "OVERLAY & VISUALS",
-            "An always-on-top performance card, preset screen filters and "
+            "FPS OVERLAY & VISUALS",
+            "In-game FPS overlay in 10 styles with a 60-second benchmark, "
+            "preset screen filters and "
             "reversible primary-display gamma controls. The monitor measures "
             "DWM frame timing; it does not hook a game. Hardware-only sensors "
             "show N/A instead of guessed values.",
         ))
         lay.addWidget(self._build_hero())
+        lay.addWidget(self._build_styles())
+        lay.addWidget(self._build_benchmark())
         lay.addWidget(self._build_monitor())
         lay.addWidget(self._build_sensors())
         lay.addWidget(self._build_visual())
@@ -355,13 +401,13 @@ class DisplayStudioPage(BasePage):
         right.setSpacing(7)
         right.addStretch(1)
         self.monitor_pill = Pill("Monitor hidden")
-        right.addWidget(self.monitor_pill)
+        right.addWidget(self.monitor_pill, 0, Qt.AlignRight)
         self.visual_pill = Pill("Visual off")
-        right.addWidget(self.visual_pill)
-        self.monitor_toggle_btn = GlowButton("SHOW MONITOR", size=(240, 46))
+        right.addWidget(self.visual_pill, 0, Qt.AlignRight)
+        self.monitor_toggle_btn = GlowButton("Show monitor", size=(240, 46))
         self.monitor_toggle_btn.clicked.connect(self.toggle_monitor)
         right.addWidget(self.monitor_toggle_btn)
-        self.visual_toggle_btn = QPushButton("TOGGLE VISUAL  (Ctrl+F5)")
+        self.visual_toggle_btn = QPushButton("Toggle visual  (Ctrl+F5)")
         self.visual_toggle_btn.setObjectName("ghost")
         self.visual_toggle_btn.setCursor(Qt.PointingHandCursor)
         self.visual_toggle_btn.setMinimumHeight(34)
@@ -372,13 +418,345 @@ class DisplayStudioPage(BasePage):
             "Hotkeys: Ctrl+Shift+Tab settings · Ctrl+F10 monitor · Ctrl+F5 filter"
         )
         self.hotkey_label.setObjectName("faint")
-        self.hotkey_label.setFont(font_for(7.8, 500))
+        self.hotkey_label.setFont(font_for(8.4, 500))
         self.hotkey_label.setWordWrap(True)
         right.addWidget(self.hotkey_label)
         right.addStretch(1)
         row.addLayout(right)
         panel.body().addLayout(row)
         return panel
+
+    # ------------------------------------------------------------------ styles
+    def _build_styles(self) -> QWidget:
+        panel = Panel()
+        body = panel.body()
+        eyebrow = QLabel("OVERLAY STYLE")
+        eyebrow.setObjectName("eyebrow")
+        eyebrow.setFont(font_for(7.8, 800, spacing=1.4))
+        body.addWidget(eyebrow)
+        hint = QLabel(
+            "Shows in the game, live: FPS, 1% low, frame time, CPU and GPU. "
+            "Pick a look, a corner (or one row across the top centre) and a size. "
+            "Ctrl+F10 turns it on or off at any time, even mid-match."
+        )
+        hint.setObjectName("sub")
+        hint.setFont(font_for(8.6, 500))
+        hint.setWordWrap(True)
+        body.addWidget(hint)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(8)
+        self.style_tiles: list[_StyleTile] = []
+        for index, (key, label) in enumerate(pm.STYLES.items()):
+            tile = _StyleTile(key, label)
+            tile.clicked.connect(lambda _c=False, k=key: self._pick_style(k))
+            self.style_tiles.append(tile)
+            grid.addWidget(tile, index // 5, index % 5)
+        grid.setColumnStretch(5, 1)
+        body.addLayout(grid)
+
+        controls = QGridLayout()
+        controls.setHorizontalSpacing(10)
+        controls.setVerticalSpacing(8)
+
+        def label(text):
+            item = QLabel(text)
+            item.setObjectName("eyebrow")
+            item.setFont(font_for(7.2, 800, spacing=1.0))
+            return item
+
+        controls.addWidget(label("POSITION"), 0, 0)
+        self.position_combo = QComboBox()
+        for key, text in pm.POSITIONS.items():
+            self.position_combo.addItem(text, key)
+        self.position_combo.currentIndexChanged.connect(self._monitor_changed)
+        controls.addWidget(self.position_combo, 0, 1)
+        controls.addWidget(label("SIZE"), 0, 2)
+        self.scale_slider = QSlider(Qt.Horizontal)
+        self.scale_slider.setRange(50, 250)
+        self.scale_slider.setSingleStep(5)
+        self.scale_slider.setPageStep(25)
+        self.scale_slider.valueChanged.connect(self._monitor_changed)
+        controls.addWidget(self.scale_slider, 0, 3)
+        self.scale_value = QLabel("100%")
+        self.scale_value.setObjectName("mono")
+        self.scale_value.setFont(font_for(8.2, 700, mono=True))
+        controls.addWidget(self.scale_value, 0, 4)
+        controls.addWidget(label("COLOUR"), 1, 0)
+        self.color_combo = QComboBox()
+        for key in pm.OVERLAY_COLORS:
+            self.color_combo.addItem(
+                "Green / yellow / red by FPS" if key == "tier" else key.capitalize(), key
+            )
+        self.color_combo.currentIndexChanged.connect(self._color_changed)
+        controls.addWidget(self.color_combo, 1, 1)
+        controls.addWidget(label("MONITOR"), 1, 2)
+        self.overlay_screen_combo = QComboBox()
+        self.overlay_screen_combo.currentIndexChanged.connect(self._monitor_changed)
+        controls.addWidget(self.overlay_screen_combo, 1, 3, 1, 2)
+        self.graph_check = QCheckBox("Show FPS graph")
+        self.graph_check.setCursor(Qt.PointingHandCursor)
+        self.graph_check.toggled.connect(self._monitor_changed)
+        controls.addWidget(self.graph_check, 2, 0, 1, 2)
+        self.capture_check = QCheckBox("Hide overlay from recordings and screenshots")
+        self.capture_check.setCursor(Qt.PointingHandCursor)
+        self.capture_check.toggled.connect(self._monitor_changed)
+        controls.addWidget(self.capture_check, 2, 2, 1, 3)
+        controls.setColumnStretch(1, 1)
+        controls.setColumnStretch(3, 1)
+        body.addLayout(controls)
+        return panel
+
+    def _fill_overlay_screens(self):
+        from PySide6.QtGui import QGuiApplication
+        combo = self.overlay_screen_combo
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem("Main monitor", "")
+        for number, screen in enumerate(QGuiApplication.screens(), 1):
+            geo = screen.geometry()
+            dpr = screen.devicePixelRatio() or 1.0
+            combo.addItem("%s  -  %dx%d" % (
+                screen.name().replace("\\\\.\\", "") or "Monitor %d" % number,
+                int(geo.width() * dpr), int(geo.height() * dpr),
+            ), screen.name())
+        combo.setCurrentIndex(max(0, combo.findData(self.monitor_config.monitor)))
+        combo.blockSignals(False)
+
+    def _paint_style_tiles(self):
+        for tile in self.style_tiles:
+            tile.paint_preview(self.monitor_config.color)
+            tile.setChecked(tile.style_key == self.monitor_config.style)
+
+    def _pick_style(self, key: str):
+        self.monitor_config.style = key
+        for tile in self.style_tiles:
+            tile.setChecked(tile.style_key == key)
+        self._overlay_kind_changed()
+        self._schedule_save()
+        self.op.add("Overlay style: %s" % pm.STYLES.get(key, key), "ok")
+
+    def _color_changed(self, *_args):
+        if self._loading:
+            return
+        self.monitor_config.color = str(self.color_combo.currentData() or "amber")
+        self._paint_style_tiles()
+        self._monitor_changed()
+
+    def _overlay_kind_changed(self):
+        """Swap between the tile card and the painted styles when needed."""
+        overlay = self._overlay
+        if overlay is None:
+            return
+        wants_painted = self.monitor_config.style != "tiles"
+        if isinstance(overlay, PaintedMonitor) == wants_painted:
+            overlay.apply_config(self.monitor_config)
+            return
+        visible = overlay.isVisible()
+        overlay.stop()
+        overlay.deleteLater()
+        self._overlay = None
+        if visible:
+            self._ensure_overlay().show_overlay()
+
+    # ------------------------------------------------------------------ benchmark
+    def _build_benchmark(self) -> QWidget:
+        panel = Panel()
+        body = panel.body()
+        head = QHBoxLayout()
+        eyebrow = QLabel("BENCHMARK")
+        eyebrow.setObjectName("eyebrow")
+        eyebrow.setFont(font_for(7.8, 800, spacing=1.4))
+        head.addWidget(eyebrow)
+        head.addStretch(1)
+        self.bench_pill = Pill("Idle")
+        head.addWidget(self.bench_pill)
+        body.addLayout(head)
+        row = QHBoxLayout()
+        row.setSpacing(16)
+        left = QVBoxLayout()
+        title = QLabel("60-second benchmark")
+        title.setObjectName("sectionTitle")
+        title.setFont(font_for(15.0, 800))
+        left.addWidget(title)
+        copy = QLabel(
+            "Start it, then play normally for a minute: average FPS, 1% and 0.1% "
+            "lows, CPU and GPU. The overlay counts it down and shows the result."
+        )
+        copy.setObjectName("sub")
+        copy.setFont(font_for(8.6, 500))
+        copy.setWordWrap(True)
+        left.addWidget(copy)
+        options = QHBoxLayout()
+        self.bench_combo = QComboBox()
+        for seconds in pm.BENCHMARK_SECONDS:
+            self.bench_combo.addItem(
+                "%d seconds" % seconds if seconds < 60 else "%d minute%s" % (
+                    seconds // 60, "" if seconds == 60 else "s"), seconds,
+            )
+        self.bench_combo.currentIndexChanged.connect(self._bench_length_changed)
+        options.addWidget(self.bench_combo)
+        self.bench_btn = GlowButton("Run benchmark", size=(200, 42))
+        self.bench_btn.set_glyph("activity")
+        self.bench_btn.clicked.connect(self.toggle_benchmark)
+        options.addWidget(self.bench_btn)
+        options.addStretch(1)
+        left.addLayout(options)
+        self.bench_hotkey = HotkeyField(
+            self.win, "benchmark", "Start / stop shortcut",
+            self.monitor_config.benchmark_hotkey,
+        )
+        self.bench_hotkey.changed.connect(self._bench_hotkey_changed)
+        left.addWidget(self.bench_hotkey)
+        row.addLayout(left, 3)
+
+        result = QGridLayout()
+        result.setHorizontalSpacing(14)
+        result.setVerticalSpacing(4)
+        self.bench_values: dict[str, QLabel] = {}
+        for index, (key, text) in enumerate((
+            ("avg_fps", "AVERAGE FPS"), ("low_1", "1% LOW"), ("low_01", "0.1% LOW"),
+            ("frame_time_ms", "FRAME TIME"), ("cpu_avg", "CPU AVG"),
+            ("gpu_avg", "GPU AVG"),
+        )):
+            name = QLabel(text)
+            name.setObjectName("eyebrow")
+            name.setFont(font_for(7.0, 800, spacing=0.9))
+            value = QLabel("--")
+            value.setObjectName("sectionTitle")
+            value.setFont(font_for(17.0 if key == "avg_fps" else 13.0, 800))
+            r, c = divmod(index, 3)
+            result.addWidget(name, r * 2, c)
+            result.addWidget(value, r * 2 + 1, c)
+            self.bench_values[key] = value
+        row.addLayout(result, 4)
+        body.addLayout(row)
+        self.bench_note = QLabel("")
+        self.bench_note.setObjectName("faint")
+        self.bench_note.setFont(font_for(8.0, 500))
+        self.bench_note.setWordWrap(True)
+        body.addWidget(self.bench_note)
+        self.bench_history = QLabel("")
+        self.bench_history.setObjectName("faint")
+        self.bench_history.setFont(font_for(8.0, 600, mono=True))
+        self.bench_history.setWordWrap(True)
+        self.bench_history.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        body.addWidget(self.bench_history)
+        self._benchmark: pm.Benchmark | None = None
+        self._bench_timer = QTimer(self)
+        self._bench_timer.setInterval(250)
+        self._bench_timer.timeout.connect(self._bench_tick)
+        self._show_bench_history()
+        return panel
+
+    def _bench_length_changed(self, *_args):
+        if self._loading:
+            return
+        self.monitor_config.benchmark_seconds = int(self.bench_combo.currentData() or 60)
+        self._schedule_save()
+
+    def _bench_hotkey_changed(self, text: str):
+        self.monitor_config.benchmark_hotkey = text
+        self._schedule_save()
+
+    def toggle_benchmark(self):
+        bench = self._benchmark
+        if bench is not None and bench.running:
+            bench.cancel()
+            self._bench_cancelled = True
+            self.op.add("Benchmark stopped early - result not saved", "warn")
+            return
+        if self.monitor_config.style == "tiles":
+            # The countdown and result card are drawn by the painted styles.
+            self._pick_style("osd")
+            self._sync_monitor_controls()
+        overlay = self._ensure_overlay()
+        self._bench_cancelled = False
+        bench = pm.Benchmark(self.monitor_config.benchmark_seconds)
+        self._benchmark = bench
+        bench.start()
+        if isinstance(overlay, PaintedMonitor):
+            overlay.start_benchmark(bench)
+        self.monitor_config.enabled = True
+        self.bench_pill.set_pill("Benchmarking")
+        self.bench_btn.setText("Stop benchmark")
+        for value in self.bench_values.values():
+            value.setText("--")
+        self.bench_note.setText(
+            "Running - switch to GameLoop and play normally. "
+            "Press the shortcut again to stop early."
+        )
+        self._bench_timer.start()
+        self._sync_monitor_controls()
+        self.op.add("Benchmark started (%d s)" % bench.seconds, "ok")
+
+    _bench_cancelled = False
+
+    def _bench_tick(self):
+        bench = self._benchmark
+        if bench is None:
+            self._bench_timer.stop()
+            return
+        if bench.running:
+            self.bench_note.setText(
+                "Running - %d s left. Play normally in GameLoop." % int(bench.remaining() + 0.99)
+            )
+            return
+        self._bench_timer.stop()
+        self.bench_pill.set_pill("Idle")
+        self.bench_btn.setText("Run benchmark")
+        result = bench.finish()
+        if self._bench_cancelled:
+            self.bench_note.setText("Stopped early - nothing saved.")
+            return
+        self._show_bench_result(result)
+        if result.get("avg_fps") is None:
+            self.bench_note.setText(
+                "No frames were measured. Keep GameLoop in a window or borderless "
+                "full screen so Windows can count its frames."
+            )
+            return
+        pm.save_benchmark(result)
+        self._show_bench_history()
+        if isinstance(self._overlay, PaintedMonitor):
+            self._overlay.show_result(12)
+        self.op.add(
+            "Benchmark: %.0f FPS avg, 1%% low %.0f, 0.1%% low %.0f"
+            % (result["avg_fps"], result.get("low_1") or 0, result.get("low_01") or 0), "ok",
+        )
+        self.win.toast("Benchmark done: %.0f FPS average" % result["avg_fps"], "ok")
+
+    def _show_bench_result(self, result: dict):
+        fmt = {
+            "avg_fps": "%.0f", "low_1": "%.0f", "low_01": "%.0f",
+            "frame_time_ms": "%.1f ms", "cpu_avg": "%.0f%%", "gpu_avg": "%.0f%%",
+        }
+        for key, label in self.bench_values.items():
+            value = result.get(key)
+            label.setText("--" if value is None else fmt[key] % value)
+        self.bench_note.setText(
+            "%s · %s s measured in %d frame windows of 100 ms (DWM frame counter). "
+            "Lows are percentiles of those windows."
+            % (result.get("when", ""), result.get("seconds", 0), result.get("windows", 0))
+        )
+
+    def _show_bench_history(self):
+        history = pm.load_benchmarks()[:5]
+        if not history:
+            self.bench_history.setText("No benchmark runs yet.")
+            return
+        lines = ["Recent runs:"]
+        for item in history:
+            avg = item.get("avg_fps")
+            lines.append("  %s   avg %s   1%% %s   0.1%% %s   CPU %s   GPU %s" % (
+                item.get("when", "?"),
+                "--" if avg is None else "%.0f" % avg,
+                "--" if item.get("low_1") is None else "%.0f" % item["low_1"],
+                "--" if item.get("low_01") is None else "%.0f" % item["low_01"],
+                "--" if item.get("cpu_avg") is None else "%.0f%%" % item["cpu_avg"],
+                "--" if item.get("gpu_avg") is None else "%.0f%%" % item["gpu_avg"],
+            ))
+        self.bench_history.setText("\n".join(lines))
 
     def _build_monitor(self) -> QWidget:
         panel = Panel()
@@ -405,8 +783,15 @@ class DisplayStudioPage(BasePage):
         label.setFont(font_for(7.2, 800, spacing=1.0))
         grid.addWidget(label, 0, 0)
         self.layout_combo = QComboBox()
-        self.layout_combo.addItems(pm.LAYOUTS)
-        self.layout_combo.currentTextChanged.connect(self._monitor_changed)
+        for name in pm.LAYOUTS:
+            label = {
+                "horizontal": "Horizontal",
+                "horizontal 2": "Horizontal 2",
+                "upright": "Upright",
+                "upright 2": "Upright 2",
+            }.get(name, name)
+            self.layout_combo.addItem(label, name)
+        self.layout_combo.currentIndexChanged.connect(self._monitor_changed)
         grid.addWidget(self.layout_combo, 0, 1, 1, 2)
 
         label = QLabel("REFRESH TIMING")
@@ -452,14 +837,14 @@ class DisplayStudioPage(BasePage):
         self.snap_combo.currentTextChanged.connect(self._monitor_changed)
         grid.addWidget(self.snap_combo, 3, 1)
 
-        self.reset_fps_btn = QPushButton("RESET FPS")
+        self.reset_fps_btn = QPushButton("Reset FPS")
         self.reset_fps_btn.setObjectName("ghost")
         self.reset_fps_btn.setCursor(Qt.PointingHandCursor)
         self.reset_fps_btn.setMinimumHeight(32)
         self.reset_fps_btn.clicked.connect(self._reset_fps)
         grid.addWidget(self.reset_fps_btn, 3, 2)
 
-        self.oled_btn = QPushButton("OPEN OLED SETTINGS")
+        self.oled_btn = QPushButton("Open OLED settings")
         self.oled_btn.setObjectName("ghost")
         self.oled_btn.setCursor(Qt.PointingHandCursor)
         self.oled_btn.setMinimumHeight(32)
@@ -481,15 +866,32 @@ class DisplayStudioPage(BasePage):
         body.addWidget(self._build_preview())
         return panel
 
+    def _preview_stylesheet(self) -> str:
+        accent = QColor(theme.current().get("accent", "#FFC61A"))
+        return (
+            "#monitorPreview { background: rgba(5,7,14,220);"
+            " border: 1px solid rgba(%d,%d,%d,100); border-radius: 13px; }"
+            "QLabel#previewLabel { color: #8E8C85; }"
+            "QLabel#previewValue { color: #F3F1EA; }"
+            % (accent.red(), accent.green(), accent.blue())
+        )
+
+    def refresh_theme(self):
+        box = getattr(self, "preview_box", None)
+        if box is not None:
+            box.setStyleSheet(self._preview_stylesheet())
+        overlay = getattr(self, "_overlay", None)
+        if overlay is not None:
+            try:
+                overlay._apply_theme()
+            except Exception:
+                pass
+
     def _build_preview(self) -> QWidget:
         box = QFrame()
         box.setObjectName("monitorPreview")
-        box.setStyleSheet(
-            "#monitorPreview { background: rgba(5,7,14,220);"
-            " border: 1px solid rgba(34,211,238,100); border-radius: 13px; }"
-            "QLabel#previewLabel { color: #7F7B9C; }"
-            "QLabel#previewValue { color: #F7F5FF; }"
-        )
+        self.preview_box = box
+        box.setStyleSheet(self._preview_stylesheet())
         lay = QVBoxLayout(box)
         lay.setContentsMargins(15, 12, 15, 12)
         lay.setSpacing(7)
@@ -523,8 +925,11 @@ class DisplayStudioPage(BasePage):
         )
         for index, (key, caption) in enumerate(specs):
             cell = QFrame()
+            cell.setObjectName("previewCell")
+            # Scope to the cell only: QLabel is a QFrame, so a bare "QFrame"
+            # selector would paint a second box behind every caption/value.
             cell.setStyleSheet(
-                "QFrame { background: rgba(255,255,255,12);"
+                "QFrame#previewCell { background: rgba(255,255,255,12);"
                 " border-radius: 8px; }"
             )
             cell_lay = QVBoxLayout(cell)
@@ -575,8 +980,8 @@ class DisplayStudioPage(BasePage):
             title.setFont(font_for(7.2, 800, spacing=1.1))
             grid.addWidget(title, 0, column)
             for row, key in enumerate(keys, start=1):
-                check = QCheckBox(pm.SENSOR_LABELS.get(key, key))
-                check.setFont(font_for(8.1, 500))
+                check = QCheckBox(nice_label(pm.SENSOR_LABELS.get(key, key)))
+                check.setFont(font_for(9.0, 400))
                 check.setChecked(bool(self.monitor_config.sensors.get(key)))
                 check.toggled.connect(self._sensor_toggled)
                 self._sensor_checks[key] = check
@@ -611,7 +1016,7 @@ class DisplayStudioPage(BasePage):
         self.preset_combo.currentTextChanged.connect(self._preset_changed)
         grid.addWidget(self.preset_combo, 0, 1, 1, 2)
 
-        self.tint_color_btn = QPushButton("TINT COLOR")
+        self.tint_color_btn = QPushButton("Tint color")
         self.tint_color_btn.setObjectName("ghost")
         self.tint_color_btn.setCursor(Qt.PointingHandCursor)
         self.tint_color_btn.setMinimumHeight(32)
@@ -640,10 +1045,10 @@ class DisplayStudioPage(BasePage):
 
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.apply_visual_btn = GlowButton("APPLY VISUAL", size=(178, 38))
+        self.apply_visual_btn = GlowButton("Apply visual", size=(178, 38))
         self.apply_visual_btn.clicked.connect(self._enable_visual)
         row.addWidget(self.apply_visual_btn)
-        self.off_visual_btn = QPushButton("TURN VISUAL OFF")
+        self.off_visual_btn = QPushButton("Turn visual off")
         self.off_visual_btn.setObjectName("ghost")
         self.off_visual_btn.setCursor(Qt.PointingHandCursor)
         self.off_visual_btn.setMinimumHeight(36)
@@ -775,16 +1180,16 @@ class DisplayStudioPage(BasePage):
 
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.apply_color_btn = GlowButton("APPLY COLOR", size=(178, 38))
+        self.apply_color_btn = GlowButton("Apply color", size=(178, 38))
         self.apply_color_btn.clicked.connect(self._apply_color)
         row.addWidget(self.apply_color_btn)
-        self.restore_color_btn = QPushButton("RESTORE DEFAULTS")
+        self.restore_color_btn = QPushButton("Restore defaults")
         self.restore_color_btn.setObjectName("ghost")
         self.restore_color_btn.setCursor(Qt.PointingHandCursor)
         self.restore_color_btn.setMinimumHeight(36)
         self.restore_color_btn.clicked.connect(self._restore_defaults)
         row.addWidget(self.restore_color_btn)
-        self.oled_link_btn = QPushButton("OPEN OLED SETTINGS")
+        self.oled_link_btn = QPushButton("Open OLED settings")
         self.oled_link_btn.setObjectName("ghost")
         self.oled_link_btn.setCursor(Qt.PointingHandCursor)
         self.oled_link_btn.setMinimumHeight(36)
@@ -824,19 +1229,32 @@ class DisplayStudioPage(BasePage):
         self._loading = True
         try:
             config = self.monitor_config
-            self.layout_combo.setCurrentText(config.layout)
+            index = self.layout_combo.findData(config.layout)
+            self.layout_combo.setCurrentIndex(max(0, index))
             self.refresh_spin.setValue(config.refresh_timing_ms)
             self.opacity_slider.setValue(config.opacity)
             self.opacity_value.setText("%d%%" % config.opacity)
             self.lock_check.setChecked(config.lock_position)
             self.start_check.setChecked(config.show_on_start)
             self.snap_combo.setCurrentText("On" if config.edge_snap else "Off")
+            self.position_combo.setCurrentIndex(
+                max(0, self.position_combo.findData(config.position)))
+            self.scale_slider.setValue(config.scale)
+            self.scale_value.setText("%d%%" % config.scale)
+            self.color_combo.setCurrentIndex(max(0, self.color_combo.findData(config.color)))
+            self._fill_overlay_screens()
+            self.graph_check.setChecked(config.show_graph)
+            self.capture_check.setChecked(config.hide_from_capture)
+            self.bench_combo.setCurrentIndex(
+                max(0, self.bench_combo.findData(config.benchmark_seconds)))
+            for tile in self.style_tiles:
+                tile.setChecked(tile.style_key == config.style)
             for key, check in self._sensor_checks.items():
                 check.setChecked(bool(config.sensors.get(key)))
             self.position_label.setText("position %d, %d" % (config.x, config.y))
             self.monitor_toggle_btn.setText(
-                "HIDE MONITOR" if self._overlay is not None
-                and self._overlay.isVisible() else "SHOW MONITOR"
+                "Hide monitor" if self._overlay is not None
+                and self._overlay.isVisible() else "Show monitor"
             )
             self.monitor_pill.set_pill(
                 "Monitor visible" if self._overlay is not None
@@ -878,8 +1296,8 @@ class DisplayStudioPage(BasePage):
                 "Visual on" if config.filter_enabled else "Visual off"
             )
             self.visual_toggle_btn.setText(
-                "TURN VISUAL OFF  (Ctrl+F5)" if config.filter_enabled
-                else "TOGGLE VISUAL  (Ctrl+F5)"
+                "Turn visual off  (Ctrl+F5)" if config.filter_enabled
+                else "Toggle visual  (Ctrl+F5)"
             )
         finally:
             self._loading = False
@@ -889,10 +1307,10 @@ class DisplayStudioPage(BasePage):
         self.tint_color_btn.setStyleSheet(
             "QPushButton { background: rgba(%d,%d,%d,0.22);"
             " border: 1px solid rgba(%d,%d,%d,0.72); border-radius: 9px;"
-            " color: #F4F2FF; font-weight: 700; }"
+            " color: #F3F1EA; font-weight: 700; }"
             % (red, green, blue, red, green, blue)
         )
-        self.tint_color_btn.setText("TINT  #%02X%02X%02X" % (red, green, blue))
+        self.tint_color_btn.setText("Tint  #%02X%02X%02X" % (red, green, blue))
 
     def _update_compare(self):
         red, green, blue, alpha = vt.preset_tint(self.visual_config)
@@ -914,12 +1332,19 @@ class DisplayStudioPage(BasePage):
         if self._loading:
             return
         config = self.monitor_config
-        config.layout = self.layout_combo.currentText()
+        config.layout = self.layout_combo.currentData() or "horizontal"
         config.refresh_timing_ms = self.refresh_spin.value()
         config.opacity = self.opacity_slider.value()
         config.lock_position = self.lock_check.isChecked()
         config.show_on_start = self.start_check.isChecked()
         config.edge_snap = self.snap_combo.currentText() == "On"
+        config.position = str(self.position_combo.currentData() or "top_right")
+        config.scale = self.scale_slider.value()
+        config.color = str(self.color_combo.currentData() or "amber")
+        config.monitor = str(self.overlay_screen_combo.currentData() or "")
+        config.show_graph = self.graph_check.isChecked()
+        config.hide_from_capture = self.capture_check.isChecked()
+        self.scale_value.setText("%d%%" % config.scale)
         self.opacity_value.setText("%d%%" % config.opacity)
         for key, check in self._sensor_checks.items():
             config.sensors[key] = check.isChecked()
@@ -937,9 +1362,12 @@ class DisplayStudioPage(BasePage):
             self._overlay.apply_config(self.monitor_config)
         self._schedule_save()
 
-    def _ensure_overlay(self) -> MonitorOverlay:
+    def _ensure_overlay(self):
         if self._overlay is None:
-            self._overlay = MonitorOverlay(self.monitor_config)
+            if self.monitor_config.style == "tiles":
+                self._overlay = MonitorOverlay(self.monitor_config)
+            else:
+                self._overlay = PaintedMonitor(self.monitor_config)
             self._overlay.geometry_changed.connect(self._overlay_moved)
         return self._overlay
 
@@ -1179,10 +1607,10 @@ class DisplayStudioPage(BasePage):
         )
         if self._overlay is not None and self._overlay.isVisible():
             self.monitor_pill.set_pill("Monitor visible")
-            self.monitor_toggle_btn.setText("HIDE MONITOR")
+            self.monitor_toggle_btn.setText("Hide monitor")
         else:
             self.monitor_pill.set_pill("Monitor hidden")
-            self.monitor_toggle_btn.setText("SHOW MONITOR")
+            self.monitor_toggle_btn.setText("Show monitor")
 
     def _schedule_save(self):
         if not self._loading:
@@ -1218,6 +1646,10 @@ class DisplayStudioPage(BasePage):
 
     def on_shown(self):
         self._update_hotkey_label()
+        self.bench_hotkey.refresh_state()
+        if not getattr(self, "_tiles_painted", False):
+            self._tiles_painted = True
+            self._paint_style_tiles()
         self._refresh_preview()
         if not self._preview_timer.isActive():
             self._preview_timer.start()
@@ -1240,6 +1672,8 @@ class DisplayStudioPage(BasePage):
 
     def stop_overlays(self):
         """Restore real display state and hide windows when quitting."""
+        if self._benchmark is not None:
+            self._benchmark.cancel()
         if self._overlay is not None:
             self._overlay.stop()
             self._overlay = None

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 
 from ..engine import performance_monitor as pm
 from ..engine import visual_tuning as vt
+from . import theme
 from .widgets import font_for
 
 
@@ -30,21 +31,7 @@ class MonitorOverlay(QWidget):
         self.setObjectName("monitorOverlay")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
-        self.setStyleSheet(
-            "#monitorOverlay {"
-            " background: rgba(7,9,18,235);"
-            " border: 1px solid rgba(34,211,238,120);"
-            " border-radius: 14px;"
-            " }"
-            "#monitorTile {"
-            " background: rgba(18,21,36,238);"
-            " border: 1px solid rgba(255,255,255,30);"
-            " border-radius: 9px;"
-            " }"
-            "QLabel#monitorLabel { color: #8F8AAE; }"
-            "QLabel#monitorValue { color: #F7F5FF; }"
-            "QLabel#monitorHint { color: #6F688F; }"
-        )
+        self._apply_theme()
         self.setToolTip(
             "7vxOptimizer monitor. Press Ctrl+F10 to hide/show. "
             "FPS uses DWM unique-frame timing, not a game hook."
@@ -57,6 +44,34 @@ class MonitorOverlay(QWidget):
         self._apply_opacity()
         self._rebuild()
         self._restore_position()
+
+    def _apply_theme(self) -> None:
+        pal = theme.current()
+        accent = QColor(pal.get("accent", "#FFC61A"))
+        bg0 = QColor(pal.get("bg0", "#09090A"))
+        bg2 = QColor(pal.get("bg2", "#121316"))
+        self.setStyleSheet(
+            "#monitorOverlay {"
+            " background: rgba(%d,%d,%d,235);"
+            " border: 1px solid rgba(%d,%d,%d,120);"
+            " border-radius: 14px;"
+            " }"
+            "#monitorTile {"
+            " background: rgba(%d,%d,%d,238);"
+            " border: 1px solid rgba(255,255,255,30);"
+            " border-radius: 9px;"
+            " }"
+            "QLabel#monitorLabel { color: %s; }"
+            "QLabel#monitorValue { color: #FFFFFF; }"
+            "QLabel#monitorHint { color: %s; }"
+            % (
+                bg0.red(), bg0.green(), bg0.blue(),
+                accent.red(), accent.green(), accent.blue(),
+                bg2.red(), bg2.green(), bg2.blue(),
+                pal.get("muted", "#8E8C85"),
+                pal.get("faint", "#6C6A64"),
+            )
+        )
 
     # ------------------------------------------------------------------ shell
     def _build_shell(self):
@@ -106,6 +121,29 @@ class MonitorOverlay(QWidget):
         )
 
     def _restore_position(self):
+        position = getattr(self.config, "position", "custom")
+        if position != "custom":
+            screen = None
+            for candidate in QGuiApplication.screens():
+                if self.config.monitor and candidate.name() == self.config.monitor:
+                    screen = candidate
+            screen = screen or QGuiApplication.primaryScreen()
+            if screen is not None:
+                self.adjustSize()
+                area = screen.geometry()
+                margin = 14
+                horizontal = "left" if "left" in position else (
+                    "right" if "right" in position else "center")
+                vertical = "top" if position.startswith("top") else (
+                    "bottom" if position.startswith("bottom") else "middle")
+                x = {"left": area.left() + margin,
+                     "center": area.center().x() - self.width() // 2,
+                     "right": area.right() - self.width() - margin}[horizontal]
+                y = {"top": area.top() + margin,
+                     "middle": area.center().y() - self.height() // 2,
+                     "bottom": area.bottom() - self.height() - margin}[vertical]
+                self.move(x, y)
+                return
         x, y = int(self.config.x), int(self.config.y)
         screen = QGuiApplication.screenAt(QPoint(x, y))
         if screen is None:
@@ -158,7 +196,7 @@ class MonitorOverlay(QWidget):
             for column_index, key in enumerate(row):
                 tile = self._make_tile(key)
                 tile.setMinimumWidth(
-                    88 if max_columns >= 3 else 118
+                    100 if max_columns >= 3 else 124
                 )
                 self._grid.addWidget(tile, row_index, column_index)
         self._grid.setColumnStretch(max_columns, 1)
@@ -206,6 +244,12 @@ class MonitorOverlay(QWidget):
         self._restore_position()
         self.show()
         self.raise_()
+        try:
+            from . import win_overlay
+            win_overlay.exclude_from_capture(
+                self, bool(getattr(self.config, "hide_from_capture", False)))
+        except Exception:
+            pass
         self._timer.start(max(120, int(self.config.refresh_ms)))
         self._tick()
 

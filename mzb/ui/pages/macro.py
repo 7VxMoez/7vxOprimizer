@@ -19,7 +19,9 @@ from PySide6.QtWidgets import (
 
 from ...core.utils import data_dir
 from ...engine import input_sim, macro_engine as me
-from ..widgets import GlowButton, OperationPanel, Panel, Pill, SectionTitle, font_for
+from .. import theme
+from ..admin_banner import AdminBanner
+from ..widgets import GlowButton, OperationPanel, Panel, Pill, SectionTitle, font_for, nice_label
 from . import BasePage, page_root
 
 MODE_LABELS = (
@@ -42,10 +44,7 @@ class MacroOverlay(QWidget):
         self.setWindowTitle("7vxOptimizer macro status")
         self.setFixedSize(260, 96)
         self.setAttribute(Qt.WA_TranslucentBackground, False)
-        self.setStyleSheet(
-            "background: rgba(9,14,26,235); border: 1px solid rgba(34,211,238,150);"
-            "border-radius: 12px; color: #d8f6ff;"
-        )
+        self._crosshair = QColor("#FFC61A")
         self.title_label = QLabel("7vx MACRO", self)
         self.title_label.setGeometry(58, 8, 190, 20)
         self.title_label.setFont(font_for(8.0, 800))
@@ -57,9 +56,26 @@ class MacroOverlay(QWidget):
         self.current_label.setFont(font_for(7.6, 600))
         self.hint = QLabel("drag to move", self)
         self.hint.setGeometry(58, 70, 190, 18)
-        self.hint.setStyleSheet("color: #7d93a8;")
         self.hint.setFont(font_for(7.0, 500))
         self._drag = None
+        self.refresh_theme()
+
+    def refresh_theme(self) -> None:
+        pal = theme.current()
+        accent = QColor(pal.get("accent", "#FFC61A"))
+        bg0 = QColor(pal.get("bg0", "#09090A"))
+        self._crosshair = accent
+        self.setStyleSheet(
+            "background: rgba(%d,%d,%d,235);"
+            " border: 1px solid rgba(%d,%d,%d,150);"
+            " border-radius: 12px; color: #FFFFFF;"
+            % (
+                bg0.red(), bg0.green(), bg0.blue(),
+                accent.red(), accent.green(), accent.blue(),
+            )
+        )
+        self.hint.setStyleSheet("color: %s;" % pal.get("muted", "#8E8C85"))
+        self.update()
 
     def set_text(self, status: str, current: str) -> None:
         self.status_label.setText(str(status)[:42])
@@ -69,7 +85,7 @@ class MacroOverlay(QWidget):
         super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        pen = QPen(QColor("#22d3ee"), 1.6)
+        pen = QPen(self._crosshair, 1.6)
         painter.setPen(pen)
         cx, cy = 28, 48
         painter.drawLine(cx - 16, cy, cx + 16, cy)
@@ -109,6 +125,14 @@ class MacroPage(BasePage):
         self._build_ui()
         self._refresh_all()
 
+    def refresh_theme(self):
+        overlay = getattr(self, "overlay", None)
+        if overlay is not None:
+            try:
+                overlay.refresh_theme()
+            except Exception:
+                pass
+
     # ------------------------------------------------------------------ build
     def _build_ui(self):
         _, lay, scroll = page_root()
@@ -118,6 +142,8 @@ class MacroPage(BasePage):
             "delays, custom macros, RapidFire for pistol and DMR, auto clicker, "
             "INI/UMT import and export. Input is sent with Win32 SendInput only.",
         ))
+        self.admin_banner = AdminBanner(self.win)
+        lay.addWidget(self.admin_banner)
         lay.addWidget(self._warning())
         top = QHBoxLayout()
         self.status_pill = Pill("Idle")
@@ -154,7 +180,7 @@ class MacroPage(BasePage):
         lay.addWidget(self.op)
 
         arm_row = QHBoxLayout()
-        self.arm_btn = GlowButton("ARM MACROS")
+        self.arm_btn = GlowButton("Arm macros")
         self.arm_btn.setMinimumHeight(46)
         self.arm_btn.clicked.connect(self._toggle_arm)
         arm_row.addWidget(self.arm_btn)
@@ -188,11 +214,11 @@ class MacroPage(BasePage):
 
     @staticmethod
     def _ghost(text: str):
-        button = QPushButton(text)
+        button = QPushButton(nice_label(text))
         button.setObjectName("ghost")
         button.setCursor(Qt.PointingHandCursor)
-        button.setFixedHeight(30)
-        button.setFont(font_for(8.0, 700))
+        button.setFixedHeight(34)
+        button.setFont(font_for(9.0, 600))
         return button
 
     def _section(self, title: str, subtitle: str):
@@ -721,7 +747,7 @@ class MacroPage(BasePage):
 
     def _toggle_record(self, active: bool) -> None:
         self._recording = active
-        self.record_btn.setText("STOP RECORDING" if active else "RECORD KEYSTROKES")
+        self.record_btn.setText("Stop recording" if active else "Record keystrokes")
         if active:
             self.op.add("Recording keys - press keys or mouse buttons on this window", "step")
 
@@ -1004,7 +1030,7 @@ class MacroPage(BasePage):
             self.runtime.stop()
             self.config.enabled = False
             self.status_pill.set_pill("Idle")
-            self.arm_btn.setText("ARM MACROS")
+            self.arm_btn.setText("Arm macros")
             self.overlay.hide()
             self._set_overlay_checked(False)
             self.op.add("Macros disarmed", "warn")
@@ -1028,7 +1054,7 @@ class MacroPage(BasePage):
             self.op.add("Could not save config: %s" % exc, "error")
         self.timer.start()
         self.status_pill.set_pill("Armed")
-        self.arm_btn.setText("DISARM MACROS")
+        self.arm_btn.setText("Disarm macros")
         if self.config.in_game_menu or self.config.recoil.crosshair:
             self.overlay.show()
             self._set_overlay_checked(True)
@@ -1085,6 +1111,7 @@ class MacroPage(BasePage):
         self.overlay.hide()
 
     def on_shown(self):
+        self.admin_banner.refresh()
         self.macro_status.setText(self.runtime.status)
         self.current_macro.setText(
             "Current macro: %s" % (self.runtime.current or "-")

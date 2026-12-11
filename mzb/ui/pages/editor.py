@@ -18,10 +18,10 @@ from ..widgets import (
 from . import BasePage, page_root
 
 PRESETS = (
-    ("ULTRA HD + 120", 6, 8),
-    ("BALANCED + 120", 3, 8),
-    ("SUPER SMOOTH + 120", 1, 8),
-    ("ULTRA HD + 90", 6, 7),
+    ("Ultra HD + 120", 6, 8),
+    ("Balanced + 120", 3, 8),
+    ("Super Smooth + 120", 1, 8),
+    ("Ultra HD + 90", 6, 7),
 )
 
 
@@ -305,11 +305,11 @@ class GraphicsEditorPage(BasePage):
 
         head = QHBoxLayout()
         head.setSpacing(10)
-        self.connect_btn = GlowButton("CONNECT DEVICE", size=(226, 52))
+        self.connect_btn = GlowButton("Connect device", size=(226, 52))
         self.connect_btn.clicked.connect(lambda: self._connect(auto=False))
         head.addWidget(self.connect_btn)
 
-        self.reload_btn = QPushButton("RELOAD FROM DEVICE")
+        self.reload_btn = QPushButton("Reload from device")
         self.reload_btn.setObjectName("ghost")
         self.reload_btn.setCursor(Qt.PointingHandCursor)
         self.reload_btn.setMinimumHeight(44)
@@ -383,7 +383,7 @@ class GraphicsEditorPage(BasePage):
         col.addWidget(self.change_label)
         row.addLayout(col, 1)
 
-        self.apply_btn = GlowButton("APPLY TO ACTIVE.SAV", size=(306, 58))
+        self.apply_btn = GlowButton("Apply to Active.sav", size=(306, 58))
         self.apply_btn.clicked.connect(self._apply_clicked)
         row.addWidget(self.apply_btn)
         panel.body().addLayout(row)
@@ -442,7 +442,7 @@ class GraphicsEditorPage(BasePage):
             self.status_note.setText(message)
             self.op.set_status("Connection failed", "error")
             self._log(message, "error")
-            self.connect_btn.setText("CONNECT DEVICE")
+            self.connect_btn.setText("Connect device")
             self._update_tiles(None, None)
             if not auto:
                 self.win.toast("Connection failed \u2014 see the operation log", "warn")
@@ -452,7 +452,7 @@ class GraphicsEditorPage(BasePage):
         info = result.get("info")
         self.win.update_connection(True, info)
         self.status_pill.set_pill("Connected")
-        self.connect_btn.setText("RECONNECT")
+        self.connect_btn.setText("Reconnect")
         self.reload_btn.setEnabled(True)
         self.op.set_status("Connected", "ok")
         self._log("Connected to %s (%s)." % (info.display_name, info.serial), "ok")
@@ -746,7 +746,7 @@ class GraphicsEditorPage(BasePage):
         self._busy = bool(busy)
         self.connect_btn.setEnabled(not busy)
         self.reload_btn.setEnabled(self.session.connected and not busy)
-        self.apply_btn.setText("WORKING\u2026" if busy else "APPLY TO ACTIVE.SAV")
+        self.apply_btn.setText("Working\u2026" if busy else "Apply to Active.sav")
         loaded = self._loaded_values is not None
         self.lobby.set_enabled(loaded and not busy)
         self.battle.set_enabled(loaded and not busy)
@@ -762,7 +762,7 @@ class GraphicsEditorPage(BasePage):
     def _reject_task(self):
         self._set_busy(False)
         self.connect_btn.setText(
-            "RECONNECT" if self.session.connected else "CONNECT DEVICE"
+            "Reconnect" if self.session.connected else "Connect device"
         )
         self.status_note.setText(
             "Another operation is already running. Wait for it to finish, "
@@ -773,7 +773,7 @@ class GraphicsEditorPage(BasePage):
     def _set_change_text(self, text: str, accent: bool = False):
         self.change_label.setText(text)
         self.change_label.setToolTip(text)
-        color = theme.current().get("accent", "#22D3EE")
+        color = theme.current().get("accent", "#FFC61A")
         self.change_label.setStyleSheet(
             ("color: %s;" % color) if accent else ""
         )
@@ -811,10 +811,10 @@ class GraphicsEditorPage(BasePage):
 
     def on_connection_changed(self, connected, info=None):
         if connected:
-            self.connect_btn.setText("RECONNECT")
+            self.connect_btn.setText("Reconnect")
             self.reload_btn.setEnabled(not self._busy)
         else:
-            self.connect_btn.setText("CONNECT DEVICE")
+            self.connect_btn.setText("Connect device")
             self.reload_btn.setEnabled(False)
         self._update_tiles(info, self._loaded_meta if self._loaded_values else None)
         self._update_apply_state()

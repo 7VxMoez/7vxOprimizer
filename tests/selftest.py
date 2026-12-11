@@ -17,6 +17,7 @@ import os
 import struct
 import sys
 import tempfile
+import time
 import types
 import unittest
 from pathlib import Path
@@ -87,7 +88,7 @@ class FakeSession:
         self.serial = "FAKE123"
         self.info = SimpleNamespace(
             serial=self.serial, display_name="Fake Device",
-            details="Fake Device Â· Android 14 Â· FAKE123",
+            details="Fake Device · Android 14 · FAKE123",
         )
         self.push_count = 0
         self._corrupted_once = False
@@ -1618,64 +1619,314 @@ class SyntheticInputTests(unittest.TestCase):
         item = input_sim._key_input(0x41, False)
         self.assertEqual(item.type, input_sim.INPUT_KEYBOARD)
         self.assertEqual(item.ki.wVk, 0x41)
-        self.assertEqual(item.ki.dwFlags, 0)
+        # Emulators read the scan code, so key events carry one.
+        self.assertEqual(item.ki.wScan, 0x1E)
+        self.assertEqual(item.ki.dwFlags, input_sim.KEYEVENTF_SCANCODE)
+        up = input_sim._key_input(0x41, True)
+        self.assertEqual(
+            up.ki.dwFlags, input_sim.KEYEVENTF_SCANCODE | input_sim.KEYEVENTF_KEYUP
+        )
+        arrow = input_sim._key_input(input_sim.VK_UP, False)
+        self.assertTrue(arrow.ki.dwFlags & input_sim.KEYEVENTF_EXTENDEDKEY)
         self.assertTrue(input_sim.is_mouse("middle"))
         self.assertFalse(input_sim.is_mouse("A"))
 
+    def test_parse_keys_reads_xmbc_style_letters(self):
+        self.assertEqual(input_sim.parse_keys("kz"), [0x4B, 0x5A])
+        self.assertEqual(input_sim.parse_keys("K Z"), [0x4B, 0x5A])
+        self.assertEqual(input_sim.parse_keys("c,v"), [0x43, 0x56])
+        self.assertEqual(input_sim.parse_keys("ctrl+z"), [input_sim.VK_CONTROL, 0x5A])
+        self.assertEqual(input_sim.parse_keys("SPACE"), [input_sim.VK_SPACE])
+        self.assertEqual(input_sim.parse_keys("{space} c"), [input_sim.VK_SPACE, 0x43])
+        self.assertEqual(input_sim.parse_keys("F5"), [input_sim.VK_F1 + 4])
+        self.assertEqual(input_sim.parse_keys("sp"), [0x53, 0x50])
+        for bad in ("", "middle", "k-z", "a" * 13):
+            with self.assertRaises(input_sim.InputError):
+                input_sim.parse_keys(bad)
+
+    def test_press_combo_modes_send_in_the_right_order(self):
+        sent = []
+        with mock.patch.object(input_sim, "_send",
+                               side_effect=lambda items: sent.append(
+                                   [(i.ki.wVk, bool(i.ki.dwFlags & input_sim.KEYEVENTF_KEYUP))
+                                    for i in items]) or len(items)):
+            count = input_sim.press_combo([0x4B, 0x5A], 20, "together", sleep=lambda _s: None)
+        self.assertEqual(count, 4)
+        # One SendInput call for both downs = same instant, then both ups.
+        self.assertEqual(sent, [[(0x4B, False), (0x5A, False)],
+                                [(0x5A, True), (0x4B, True)]])
+        sent.clear()
+        with mock.patch.object(input_sim, "_send",
+                               side_effect=lambda items: sent.append(
+                                   [(i.ki.wVk, bool(i.ki.dwFlags & input_sim.KEYEVENTF_KEYUP))
+                                    for i in items]) or len(items)):
+            input_sim.press_combo([0x4B, 0x5A], 5, "sequence", 3, sleep=lambda _s: None)
+        self.assertEqual(sent, [[(0x4B, False)], [(0x4B, True)],
+                                [(0x5A, False)], [(0x5A, True)]])
+
+
+class ComboInput(FakeInput):
+    """Fake input that records press_combo calls by key label."""
+
+    def press_combo(self, codes, hold_ms, mode, gap_ms, sleep=None):
+        labels = [input_sim.key_label(code) for code in codes]
+        self.events.append(("combo", mode, tuple(labels), int(hold_ms)))
+        return len(labels) * 2
+
+    def keys_down(self, *keys):
+        return super().keys_down(*[input_sim.key_label(k) for k in keys])
+
+    def keys_up(self, *keys):
+        return super().keys_up(*[input_sim.key_label(k) for k in keys])
+
 
 class JumpProneTests(unittest.TestCase):
+    @staticmethod
+    def _config(**binding):
+        values = dict(trigger="middle", keys="kz", hold_ms=10)
+        values.update(binding)
+        return jump_prone.JumpProneConfig(
+            bindings=[jump_prone.KeyBinding(**values)], consent=True, enabled=True,
+        )
+
     def test_config_roundtrip_and_validation(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "jump.json"
-            config = jump_prone.JumpProneConfig(
-                prone_key="C", climb_key="V", trigger="g5",
-                hold_ms=35, consent=True, enabled=True,
-            )
+            config = self._config(trigger="g5", keys="kz", hold_ms=35, mode="sequence")
             jump_prone.save_config(config, path)
             loaded = jump_prone.load_config(path)
-            self.assertEqual(loaded.prone_key, "C")
-            self.assertEqual(loaded.climb_key, "V")
+            self.assertEqual(loaded.bindings[0].keys, "kz")
+            self.assertEqual(loaded.bindings[0].mode, "sequence")
             self.assertEqual(loaded.trigger, "g5")
             jump_prone.validate(loaded)
-            loaded.prone_key = ""
+            loaded.bindings[0].keys = ""
             with self.assertRaises(jump_prone.JumpProneError):
                 jump_prone.validate(loaded)
-            loaded.prone_key = "C"
-            loaded.trigger = "keyboard"
+            loaded.bindings[0].keys = "kz"
+            loaded.bindings[0].trigger = "keyboard"
+            with self.assertRaises(jump_prone.JumpProneError):
+                jump_prone.validate(loaded)
+            loaded.bindings[0].trigger = "g5"
+            loaded.bindings.append(jump_prone.KeyBinding(trigger="g5", keys="c"))
             with self.assertRaises(jump_prone.JumpProneError):
                 jump_prone.validate(loaded)
 
-    def test_trigger_presses_both_keys_together(self):
-        config = jump_prone.JumpProneConfig(
-            prone_key="C", climb_key="V", trigger="middle",
-            hold_ms=10, consent=True, enabled=True,
-        )
-        sim = FakeInput([False, True, True])
-        runtime = jump_prone.JumpProneRuntime(config, sim=sim)
-        with mock.patch.object(jump_prone.time, "sleep", lambda _seconds: None):
-            self.assertEqual(runtime.update(True), [])
-            events = runtime.update(True)
-        self.assertTrue(events)
-        self.assertIn("Pressed C + V together", events[0])
-        self.assertEqual(
-            sim.events,
-            [("down", "C"), ("down", "V"), ("up", "C"), ("up", "V")],
-        )
+    def test_old_two_box_config_is_migrated(self):
+        config = jump_prone.JumpProneConfig.from_dict({
+            "prone_key": "C", "climb_key": "V", "trigger": "g4", "hold_ms": 40,
+            "consent": True,
+        })
+        self.assertEqual(len(config.bindings), 1)
+        self.assertEqual(config.bindings[0].trigger, "g4")
+        self.assertEqual(config.bindings[0].codes(), [0x43, 0x56])
+        self.assertEqual(config.bindings[0].hold_ms, 40)
+        self.assertTrue(config.consent)
+
+    def test_trigger_presses_all_keys_together(self):
+        sim = ComboInput([False, True, True])
+        runtime = jump_prone.JumpProneRuntime(self._config(), sim=sim, sleep=lambda _s: None)
+        self.assertEqual(runtime.update(True), [])
+        events = runtime.update(True)
+        self.assertEqual(len(events), 1)
+        self.assertIn("K + Z", events[0])
+        self.assertEqual(sim.events, [("combo", "together", ("K", "Z"), 10)])
+        self.assertEqual(runtime.update(True), [])  # still held: no repeat
         self.assertEqual(runtime.count, 1)
 
-    def test_blocked_or_disabled_trigger_sends_nothing(self):
-        config = jump_prone.JumpProneConfig(
-            prone_key="C", climb_key="V", consent=True, enabled=True,
+    def test_release_hold_and_repeat_modes(self):
+        sim = ComboInput([True, False])
+        runtime = jump_prone.JumpProneRuntime(self._config(when="release"), sim=sim,
+                                              sleep=lambda _s: None)
+        self.assertEqual(runtime.update(True), [])
+        self.assertTrue(runtime.update(True))
+        self.assertEqual(sim.events[0][0], "combo")
+
+        sim = ComboInput([True, True, False])
+        runtime = jump_prone.JumpProneRuntime(self._config(when="while_held"), sim=sim)
+        runtime.update(True)
+        runtime.update(True)
+        runtime.update(True)
+        self.assertEqual(sim.events, [("down", "K"), ("down", "Z"),
+                                      ("up", "K"), ("up", "Z")])
+
+        clock = FakeClock()
+        sim = ComboInput([True, True, True])
+        runtime = jump_prone.JumpProneRuntime(
+            self._config(when="repeat", repeat_ms=100), sim=sim, clock=clock,
+            sleep=lambda _s: None,
         )
-        sim = FakeInput([True])
+        runtime.update(True)
+        clock.advance(0.05)
+        runtime.update(True)
+        clock.advance(0.06)
+        runtime.update(True)
+        self.assertEqual(len([e for e in sim.events if e[0] == "combo"]), 2)
+
+    def test_blocked_or_disabled_trigger_sends_nothing(self):
+        config = self._config()
+        sim = ComboInput([True])
         runtime = jump_prone.JumpProneRuntime(config, sim=sim)
         self.assertEqual(runtime.update(False), [])
-        self.assertIn("Blocked", runtime.status)
+        self.assertIn("GameLoop", runtime.status)
         self.assertEqual(sim.events, [])
         config.enabled = False
-        config.require_gameloop = False
         self.assertEqual(runtime.update(True), [])
         self.assertEqual(sim.events, [])
+
+    def test_background_thread_fires_and_stops(self):
+        presses = iter([False, True] + [True] * 10000)
+        sim = ComboInput([])
+        sim.is_down = lambda _key: next(presses, True)
+        runtime = jump_prone.JumpProneRuntime(self._config(), sim=sim, sleep=lambda _s: None)
+        runtime.start(lambda: True)
+        deadline = time.monotonic() + 2.0
+        while runtime.count == 0 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        runtime.stop()
+        self.assertEqual(runtime.count, 1)
+        self.assertFalse(runtime.running)
+        self.assertTrue(runtime.drain_events())
+
+
+class HotkeyParseTests(unittest.TestCase):
+    def test_parse_and_normalize(self):
+        from mzb.engine import hotkeys
+        self.assertEqual(hotkeys.parse("Alt+F10"), (hotkeys.MOD_ALT, 0x79))
+        self.assertEqual(hotkeys.parse("ctrl+shift+r"),
+                         (hotkeys.MOD_CONTROL | hotkeys.MOD_SHIFT, 0x52))
+        self.assertEqual(hotkeys.parse("F9"), (0, 0x78))
+        self.assertEqual(hotkeys.normalize("shift+alt+f9"), "Alt+Shift+F9")
+        self.assertEqual(hotkeys.normalize("Meta+P"), "Win+P")
+        for bad in ("", "K", "Ctrl", "Ctrl+A+B", "Alt+Nope"):
+            with self.assertRaises(hotkeys.HotkeyError):
+                hotkeys.parse(bad)
+
+
+class CrosshairConfigTests(unittest.TestCase):
+    def test_roundtrip_clamps_and_presets(self):
+        from mzb.engine import crosshair as ch
+        config = ch.CrosshairConfig.from_dict({
+            "shape": "nope", "size": 999, "thickness": 0, "color": "red",
+            "opacity": 5, "offset_x": 9999,
+        })
+        self.assertEqual(config.shape, "cross_dot")
+        self.assertEqual(config.size, 120)
+        self.assertEqual(config.thickness, 1)
+        self.assertEqual(config.color, "#00FF4C")
+        self.assertEqual(config.opacity, 10)
+        self.assertEqual(config.offset_x, 2000)
+        config.apply_preset("Sniper")
+        self.assertEqual(config.shape, "sniper")
+        self.assertEqual(ch.CrosshairConfig.from_dict(config.to_dict()), config)
+        for name in ch.PRESETS:
+            probe = ch.CrosshairConfig()
+            probe.apply_preset(name)
+            self.assertIn(probe.shape, ch.SHAPES)
+            self.assertGreater(probe.extent(), probe.size)
+
+
+class RecorderEngineTests(unittest.TestCase):
+    def test_config_validation(self):
+        from mzb.engine import screen_recorder as sr
+        config = sr.RecorderConfig.from_dict({
+            "fps": 61, "quality": "insane", "resolution": "999", "replay_seconds": 7,
+            "container": "avi", "encoder": "mystery",
+        })
+        self.assertEqual((config.fps, config.quality, config.resolution), (60, "high", "native"))
+        self.assertEqual((config.replay_seconds, config.container, config.encoder),
+                         (30, "mp4", "auto"))
+        self.assertTrue(config.folder)
+
+    def test_parsers(self):
+        from mzb.engine import screen_recorder as sr
+        encoders = (
+            " V....D h264_nvenc           NVIDIA NVENC H.264 encoder\n"
+            " V..... libx264              libx264 H.264\n"
+            " A....D aac                  AAC\n"
+            " V....D prores_ks            Apple ProRes\n"
+        )
+        self.assertEqual(sr.parse_encoders(encoders), ["h264_nvenc", "libx264"])
+        devices = ('[dshow @ 0] "Cam" (video)\n'
+                   '[dshow @ 0] "Microphone Array (Intel)" (audio)\n')
+        self.assertEqual(sr.parse_audio_devices(devices), ["Microphone Array (Intel)"])
+        info = ("  Stream #0:0: Video: wrapped_avframe, d3d11(pc, gbr/bt709), "
+                "2560x1600 [SAR 1:1 DAR 8:5], q=2-31")
+        self.assertEqual(sr.parse_output_size(info), (2560, 1600))
+
+    def test_output_mapping_and_commands(self):
+        from mzb.engine import screen_recorder as sr
+        caps = sr.FfmpegCaps(path="ffmpeg.exe", ddagrab=True,
+                             working=["h264_mf", "h264_nvenc", "h264_qsv"],
+                             outputs=[(1920, 1080), (2560, 1600)])
+        self.assertEqual(sr.output_index_for((2560, 1600), caps, 0), 1)
+        self.assertEqual(sr.output_index_for((1920, 1080), caps, 1), 0)
+        self.assertEqual(sr.output_index_for((800, 600), caps, 1), 1)
+        config = sr.RecorderConfig(fps=60)
+        self.assertEqual(sr.choose_encoder(config, caps), "h264_nvenc")
+        native = sr.build_capture_args(caps, config, 1, (2560, 1600), "h264_nvenc")
+        chain = native[native.index("-filter_complex") + 1]
+        self.assertTrue(chain.startswith("ddagrab=output_idx=1:framerate=60"))
+        self.assertNotIn("hwdownload", chain)  # stays on the GPU
+        config.resolution = "720"
+        scaled = sr.build_capture_args(caps, config, 1, (2560, 1600), "h264_nvenc")
+        chain = scaled[scaled.index("-filter_complex") + 1]
+        self.assertIn("hwdownload", chain)
+        self.assertIn("scale=-2:720", chain)
+        config.audio_device = "Mic"
+        with_audio = sr.build_capture_args(caps, config, 0, (1920, 1080), "h264_qsv")
+        self.assertIn("audio=Mic", with_audio)
+        self.assertIn("0:a", with_audio)
+        self.assertIn("format=nv12", with_audio[with_audio.index("-filter_complex") + 1])
+        with self.assertRaises(sr.RecorderError):
+            sr.choose_encoder(config, sr.FfmpegCaps())
+        recorder = sr.Recorder(sr.FfmpegCaps())
+        with self.assertRaises(sr.RecorderError):
+            recorder.start_recording(config, 0, None)
+
+
+class BenchmarkTests(unittest.TestCase):
+    def test_summary_numbers(self):
+        windows = [(0.1, 9)] * 98 + [(0.1, 3), (0.1, 1)]
+        result = pm.summarize_benchmark(windows, [10.0, 20.0], [50.0], [])
+        self.assertAlmostEqual(result["avg_fps"], (98 * 9 + 4) / 10.0)
+        self.assertAlmostEqual(result["low_1"], 30.0)
+        self.assertAlmostEqual(result["low_01"], 10.0)
+        self.assertEqual(result["cpu_avg"], 15.0)
+        self.assertEqual(result["gpu_avg"], 50.0)
+        self.assertIsNone(result["ram_avg"])
+        empty = pm.summarize_benchmark([], [], [], [])
+        self.assertIsNone(empty["avg_fps"])
+
+    def test_benchmark_runs_on_a_fake_frame_counter(self):
+        frames = {"n": 1000}
+
+        def source():
+            frames["n"] += 6
+            return frames["n"]
+
+        bench = pm.Benchmark(1, frame_source=source)
+        bench.WINDOW = 0.05
+        bench.start("Game")
+        deadline = time.monotonic() + 3
+        while bench.running and time.monotonic() < deadline:
+            time.sleep(0.02)
+        result = bench.finish()
+        self.assertFalse(bench.running)
+        self.assertGreater(result["windows"], 5)
+        self.assertGreater(result["avg_fps"], 0)
+        self.assertEqual(result["title"], "Game")
+
+    def test_monitor_config_new_fields(self):
+        config = pm.MonitorConfig.from_dict({"style": "bar", "position": "top_center",
+                                             "scale": 400, "color": "tier",
+                                             "benchmark_seconds": 7})
+        self.assertEqual((config.style, config.position, config.scale, config.color),
+                         ("bar", "top_center", 250, "tier"))
+        self.assertEqual(config.benchmark_seconds, 60)
+        again = pm.MonitorConfig.from_dict(config.to_dict())
+        self.assertEqual(again.to_dict(), config.to_dict())
+        default = pm.MonitorConfig.from_dict({})
+        self.assertEqual((default.style, default.position), ("osd", "top_right"))
 
 
 class MacroEngineTests(unittest.TestCase):
@@ -1987,6 +2238,174 @@ class SystemTweakTests(unittest.TestCase):
         self.assertIn("Reverted 1", message)
         self.assertTrue(restore.called)
 
+    def test_reapply_keeps_the_original_snapshot(self):
+        original = registry.Snapshot(
+            hive="HKCU", path=system_tweaks.THEMES,
+            name="AppsUseLightTheme", existed=True, value=1,
+        ).to_dict()
+        def later(change):
+            return registry.Snapshot(hive=change.hive, path=change.path,
+                                     name=change.name, existed=True, value=0)
+
+        stored = {"system:dark_mode": [original]}
+        with mock.patch.object(registry, "load_backups", return_value=stored), \
+                mock.patch.object(registry, "matches", return_value=False), \
+                mock.patch.object(registry, "snapshot", side_effect=later), \
+                mock.patch.object(registry, "save_backups") as save, \
+                mock.patch.object(registry, "apply_changes"):
+            system_tweaks.apply_tweaks(["dark_mode"])
+        saved = save.call_args[0][0]["system:dark_mode"]
+        light = [s for s in saved if s["name"] == "AppsUseLightTheme"]
+        self.assertEqual(len(light), 1)
+        self.assertEqual(light[0]["value"], 1)  # the real original survives
+        names = sorted(s["name"] for s in saved)
+        self.assertEqual(names, ["AppsUseLightTheme", "SystemUsesLightTheme"])
+
+    def test_recommended_set_and_categories_are_valid(self):
+        self.assertTrue(system_tweaks.RECOMMENDED)
+        for tweak in system_tweaks.TWEAKS:
+            self.assertIn(tweak.category, system_tweaks.CATEGORIES)
+        for tweak_id in system_tweaks.RECOMMENDED:
+            self.assertIn(tweak_id, system_tweaks.TWEAKS_BY_ID)
+
+    def test_new_windows_tools_are_known(self):
+        for key in ("graphics", "gaming", "resmon"):
+            self.assertIn(key, system_tools.TOOL_TARGETS)
+
+
+class MonitorSensorTests(unittest.TestCase):
+    def test_ram_sensor_survives_the_ram_cleaner_prototypes(self):
+        # Both modules declare GlobalMemoryStatusEx; neither may break the other.
+        ram_cleaner._configure_win32()
+        percent, used, total = pm.memory_status()
+        self.assertIsNotNone(total)
+        self.assertTrue(0 < percent <= 100)
+        self.assertGreater(ram_cleaner.memory_status().total, 0)
+
+    def test_network_counts_each_operational_adapter_once(self):
+        mac = b"\x01\x02\x03\x04\x05\x06"
+        rows = [
+            (1, 24, 5, b"", 10, 10),            # loopback: ignored
+            (12, 71, 5, mac, 1000, 200),        # Wi-Fi filter layers report
+            (13, 71, 5, mac, 1000, 200),        # the same counters...
+            (24, 71, 5, mac, 1000, 200),
+            (30, 6, 1, b"\x09" * 6, 50, 50),    # unreachable: ignored
+            (31, 6, 5, b"\x0a" * 6, 300, 40),   # Ethernet
+        ]
+        counters = pm.operational_counters(rows)
+        self.assertEqual(counters, {12: (1000, 200), 31: (300, 40)})
+
+    def test_live_network_counters_are_read(self):
+        # Every PC running the tests has at least one operational adapter
+        # unless it is fully offline; the call itself must never raise.
+        self.assertIsInstance(pm.network_counters(), dict)
+
+
+class _FakePowercfg:
+    """Minimal powercfg stand-in: hides inactive custom plans like Modern Standby."""
+
+    BAL = "381b4222-f694-41f0-9685-ff5bb260df2e"
+    OTHER = "8ae61178-2c55-43f2-afb2-f83725823657"
+
+    def __init__(self):
+        self.names = {self.BAL: "Balanced", self.OTHER: "Other Plan"}
+        self.active = self.OTHER
+        self.values: dict[tuple[str, str], int] = {}
+        self.counter = 0
+
+    def __call__(self, args, timeout=20):
+        cmd, rest = args[0].lower(), args[1:]
+        out, rc = "", 0
+        if cmd == "/list":
+            shown = [g for g in self.names if g == self.BAL or g == self.active]
+            out = "\n".join("Power Scheme GUID: %s  (%s)%s" % (
+                g, self.names[g], " *" if g == self.active else "") for g in shown)
+        elif cmd == "/getactivescheme":
+            out = "Power Scheme GUID: %s  (%s)" % (self.active, self.names[self.active])
+        elif cmd == "/duplicatescheme":
+            self.counter += 1
+            guid = "00000000-0000-0000-0000-%012d" % self.counter
+            self.names[guid] = "Copy"
+            out = "Power Scheme GUID: %s  (Copy)" % guid
+        elif cmd == "/changename":
+            self.names[rest[0]] = rest[1]
+        elif cmd == "/setacvalueindex":
+            self.values[(rest[0], rest[2])] = int(rest[3])
+        elif cmd == "/qh":
+            value = self.values.get((rest[0], rest[2]), 5)
+            out = "Current AC Power Setting Index: 0x%08x\nCurrent DC Power Setting Index: 0x%08x" % (value, 5)
+        elif cmd == "/query":
+            rc = 0 if rest[0] in self.names else 1
+            out = "Power Scheme GUID: %s" % rest[0] if rc == 0 else ""
+        elif cmd == "/setactive":
+            if rest[0] in self.names:
+                self.active = rest[0]
+            else:
+                rc = 1
+        elif cmd == "/delete":
+            if rest[0] == self.active:
+                rc = 1
+            else:
+                self.names.pop(rest[0], None)
+        return SimpleNamespace(returncode=rc, stdout=out, stderr="")
+
+
+class PowerPlanTests(unittest.TestCase):
+    def setUp(self):
+        from mzb.engine import power_plan
+        self.pp = power_plan
+        self.fake = _FakePowercfg()
+        self.store: dict = {}
+        self.patches = [
+            mock.patch.object(power_plan, "_run", self.fake),
+            mock.patch.object(power_plan, "_load_state", lambda: dict(self.store)),
+            mock.patch.object(power_plan, "_save_state",
+                              lambda data: (self.store.clear(), self.store.update(data))),
+        ]
+        for patch in self.patches:
+            patch.start()
+
+    def tearDown(self):
+        for patch in self.patches:
+            patch.stop()
+
+    def test_build_activates_and_verifies_every_setting(self):
+        message = self.pp.build_and_activate()
+        guid = self.pp.find_plan()
+        self.assertTrue(guid)
+        self.assertEqual(self.fake.active, guid)
+        self.assertEqual(self.fake.names[guid], self.pp.PLAN_NAME)
+        self.assertIn("%d of %d" % (len(self.pp.SETTINGS), len(self.pp.SETTINGS)), message)
+        self.assertTrue(all(self.pp.verify(guid).values()))
+
+    def test_switch_back_finds_a_plan_hidden_from_the_list(self):
+        self.pp.build_and_activate()
+        self.pp.restore_previous()
+        self.assertEqual(self.fake.active, _FakePowercfg.OTHER)
+        # The 7vx plan is now hidden from /list but must still be found.
+        self.assertTrue(self.pp.find_plan())
+
+    def test_rebuild_reuses_the_same_plan(self):
+        self.pp.build_and_activate()
+        first = self.pp.find_plan()
+        self.pp.restore_previous()
+        self.pp.build_and_activate()
+        self.assertEqual(self.pp.find_plan(), first)
+        self.assertEqual(self.fake.counter, 1)
+
+    def test_remove_switches_back_then_deletes(self):
+        self.pp.build_and_activate()
+        guid = self.pp.find_plan()
+        self.pp.remove_plan()
+        self.assertNotIn(guid, self.fake.names)
+        self.assertEqual(self.fake.active, _FakePowercfg.OTHER)
+        self.assertEqual(self.pp.find_plan(), "")
+
+    def test_only_plugged_in_values_are_changed(self):
+        self.pp.build_and_activate()
+        # Every write went through /setacvalueindex (no DC writes exist in the fake).
+        self.assertEqual(len(self.fake.values), len(self.pp.SETTINGS))
+
 
 class SystemToolsTests(unittest.TestCase):
     def test_reenabling_startup_uses_the_original_value_type(self):
@@ -2161,6 +2580,109 @@ class VisualTuningTests(unittest.TestCase):
             digital_vibrance=True, dark_balance=True, hue=45,
         ))
         self.assertTrue(all(0 <= value <= 65535 for table in ramp for value in table))
+
+
+class FrameCounterTests(unittest.TestCase):
+    def test_progress_lines(self):
+        from mzb.engine import frame_counter as fc
+        self.assertEqual(fc.parse_progress_line("frame=42\n"), ("frame", 42))
+        self.assertEqual(fc.parse_progress_line("out_time_us=2129000"), ("out_time_us", 2129000))
+        self.assertIsNone(fc.parse_progress_line("fps=60.0"))
+        self.assertIsNone(fc.parse_progress_line("frame=N/A"))
+        args = fc.duplication_args("ffmpeg.exe", 1)
+        self.assertIn("ddagrab=output_idx=1:framerate=1000:dup_frames=0:draw_mouse=0", args)
+        self.assertEqual(args[args.index("-f") + 1], "null")
+
+    def test_dwm_used_when_it_counts(self):
+        from mzb.engine import frame_counter as fc
+        values = iter([100, 160])
+        source = fc.FrameSource(dwm_reader=lambda: next(values), caps_loader=lambda: None,
+                                clock=lambda: 5.0)
+        self.assertEqual(source.sample(), (100, 5.0))
+        self.assertEqual(source.mode, "dwm")
+        self.assertEqual(source.frames(), 160)
+
+    def test_falls_back_when_dwm_stays_zero(self):
+        from mzb.engine import frame_counter as fc
+        source = fc.FrameSource(dwm_reader=lambda: 0, caps_loader=lambda: None)
+        self.assertIsNone(source.sample())
+        self.assertIsNone(source.sample())
+        self.assertIsNone(source.sample())  # third zero: DWM marked broken
+        self.assertTrue(source._dwm_broken)
+        self.assertEqual(source.mode, "")
+        self.assertIn("FFmpeg", source.label)
+
+    def test_benchmark_uses_frame_timestamps(self):
+        stamps = iter([(0, 10.0), (6, 10.1), (6, 10.1), (18, 10.3), (18, 10.3)] + [(18, 10.3)] * 50)
+        clock_values = iter([0.0] + [0.05 * i for i in range(1, 200)])
+        bench = pm.Benchmark(1, frame_source=lambda: next(stamps), clock=lambda: next(clock_values))
+        bench.WINDOW = 0.0
+        bench.start()
+        bench._thread.join(2)
+        self.assertEqual(bench.windows[:2], [(bench.windows[0][0], 6), (bench.windows[1][0], 12)])
+        self.assertAlmostEqual(bench.windows[0][0], 0.1, places=6)
+        self.assertAlmostEqual(bench.windows[1][0], 0.2, places=6)
+        self.assertAlmostEqual(bench.result["avg_fps"], 60.0, places=3)
+
+    def test_window_seconds_idle_guard(self):
+        self.assertAlmostEqual(pm.window_seconds(0.98, 1.0), 0.98)
+        # Two frames 1 ms apart in a 1 s window: use the wall clock, not 1000 FPS.
+        self.assertAlmostEqual(pm.window_seconds(0.001, 1.0), 1.0)
+        self.assertAlmostEqual(pm.window_seconds(0.2, 0.0), 0.2)
+
+
+class RecorderErrorTests(unittest.TestCase):
+    def test_busy_capture_explained(self):
+        from mzb.engine import screen_recorder as sr
+        log = ("[Parsed_ddagrab_0 @ 0] Too many open duplication sessions\n"
+               "[fc#0 @ 0] Error configuring filter graph: Device or resource busy\n"
+               "[vost#0:0/h264_nvenc @ 0] Task finished with error code: -22 (Invalid argument)\n")
+        self.assertTrue(sr.capture_busy(log))
+        self.assertIn("no free screen-capture slot", sr.friendly_error(log))
+        self.assertNotIn("-22", sr.friendly_error(log))
+
+    def test_other_errors_pick_cause(self):
+        from mzb.engine import screen_recorder as sr
+        log = "noise\n[h264_nvenc @ 0] OpenEncodeSessionEx failed: out of memory\nlast line\n"
+        self.assertFalse(sr.capture_busy(log))
+        self.assertIn("OpenEncodeSessionEx failed", sr.friendly_error(log))
+
+    def test_child_jobs_adopt(self):
+        import subprocess
+        from mzb.core import child_jobs
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)"])
+        try:
+            self.assertTrue(child_jobs.adopt(proc))
+        finally:
+            proc.kill()
+            proc.wait()
+
+
+class ElevationTests(unittest.TestCase):
+    def test_input_blocked_logic(self):
+        from mzb.core import elevation
+        with mock.patch.object(elevation, "is_admin", return_value=False), \
+                mock.patch.object(elevation, "gameloop_elevated", return_value=True):
+            self.assertTrue(elevation.input_blocked())
+        with mock.patch.object(elevation, "is_admin", return_value=True), \
+                mock.patch.object(elevation, "gameloop_elevated", return_value=True):
+            self.assertFalse(elevation.input_blocked())
+        with mock.patch.object(elevation, "is_admin", return_value=False), \
+                mock.patch.object(elevation, "gameloop_elevated", return_value=None):
+            self.assertFalse(elevation.input_blocked())
+
+    def test_gameloop_elevated_cached(self):
+        from mzb.core import elevation
+        elevation._cache.clear()
+        with mock.patch.object(elevation, "gameloop_pids", return_value=[]) as pids:
+            self.assertIsNone(elevation.gameloop_elevated())
+            self.assertIsNone(elevation.gameloop_elevated())
+            self.assertEqual(pids.call_count, 1)
+        elevation._cache.clear()
+        with mock.patch.object(elevation, "gameloop_pids", return_value=[11]), \
+                mock.patch.object(elevation, "process_elevated", return_value=None):
+            self.assertTrue(elevation.gameloop_elevated())
+        elevation._cache.clear()
 
 
 if __name__ == "__main__":

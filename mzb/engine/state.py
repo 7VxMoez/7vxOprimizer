@@ -4,7 +4,8 @@ from __future__ import annotations
 from ..core.utils import load_json, save_json, settings_file, log_action
 
 DEFAULT_SETTINGS = {
-    "accent": "cyan",          # cyan | blue | violet | emerald
+    "accent": "amber",         # amber | violet | cyan | blue | emerald
+    "ui_rev": 4,               # one-time migration marker for the graphite UI
     "adb_path": "",            # optional explicit adb.exe path
     "gameloop_path": "",       # optional explicit AndroidEmulatorEn.exe path
     "last_serial": "",         # remembered device (never hardcoded)
@@ -18,6 +19,10 @@ DEFAULT_SETTINGS = {
     # ADB Boost / Optimizer + Tools
     "adb_boost_selected": [],
     "optimizer_restore_point": True,
+    "safe_tweaks_restore_point": False,
+    # Start elevated so key combos / macros reach an elevated GameLoop.
+    "run_as_admin": False,
+    "recorder_badge": True,
     # Mouse DPI page (local reference only; never written to Windows or a game)
     "mouse_hardware_dpi": 800,
     "mouse_game_sensitivity": 1.0,
@@ -25,7 +30,7 @@ DEFAULT_SETTINGS = {
     "macro_exports": [],
 }
 
-VALID_ACCENTS = {"cyan", "blue", "violet", "emerald"}
+VALID_ACCENTS = {"amber", "cyan", "blue", "violet", "emerald"}
 
 
 class AppState:
@@ -38,8 +43,17 @@ class AppState:
             for key in DEFAULT_SETTINGS:
                 if key in saved:
                     merged[key] = saved[key]
+            # The old violet default is replaced by the graphite amber design once.
+            if "ui_rev" not in saved or int(saved.get("ui_rev", 0) or 0) < 3:
+                if merged.get("accent") in ("violet", "cyan"):
+                    merged["accent"] = "amber"
+            # rev 4: the graphite redesign ships in amber; reset the
+            # accent once. Settings can still switch it afterwards.
+            if int(saved.get("ui_rev", 0) or 0) < 4:
+                merged["accent"] = "amber"
         if merged.get("accent") not in VALID_ACCENTS:
-            merged["accent"] = "cyan"
+            merged["accent"] = "amber"
+        merged["ui_rev"] = 4
         self.settings = merged
         if isinstance(saved, dict) and merged != saved:
             save_json(settings_file(), merged)

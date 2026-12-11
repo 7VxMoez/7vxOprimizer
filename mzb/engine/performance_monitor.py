@@ -87,6 +87,44 @@ DEFAULT_SENSORS = {
 PERCENTILE_SAMPLES = 240
 CREATE_NO_WINDOW = 0x08000000
 
+# Overlay looks.  "tiles" is the original card grid; the rest are painted.
+STYLES = {
+    "osd": "Compact OSD + graph",
+    "bar": "Top bar (one row)",
+    "minimal": "Big FPS only",
+    "graph": "Frame-time graph",
+    "pill": "Pill badge",
+    "neon": "Neon gauge",
+    "text": "Classic text lines",
+    "hud": "Pro HUD with bars",
+    "corner": "Tiny corner number",
+    "tiles": "Tiles (custom sensors)",
+}
+POSITIONS = {
+    "top_left": "Top left",
+    "top_center": "Top centre",
+    "top_right": "Top right",
+    "middle_left": "Middle left",
+    "middle_right": "Middle right",
+    "bottom_left": "Bottom left",
+    "bottom_center": "Bottom centre",
+    "bottom_right": "Bottom right",
+    "custom": "Where I drag it",
+}
+OVERLAY_COLORS = {
+    "amber": "#FFC61A",
+    "white": "#F3F1EA",
+    "green": "#3FD68A",
+    "cyan": "#22D3EE",
+    "red": "#FF5C5C",
+    "purple": "#A78BFA",
+    "pink": "#F472B6",
+    "lime": "#B6FF00",
+    "tier": "",
+}
+BENCHMARK_SECONDS = (30, 60, 120, 180, 300)
+BENCHMARK_FILE = "benchmarks.json"
+
 # --- Win32 constants -------------------------------------------------------
 WM_HOTKEY = 0x0312
 MOD_ALT = 0x0001
@@ -95,7 +133,11 @@ MOD_SHIFT = 0x0004
 MOD_WIN = 0x0008
 MOD_NOREPEAT = 0x4000
 
-IF_OPER_STATUS_OPERATIONAL = 1
+# MIB_IFROW (GetIfTable) uses INTERNAL_IF_OPER_STATUS, where 5 is
+# IF_OPER_STATUS_OPERATIONAL.  (1 means "unreachable"; the value 1 = "up" only
+# applies to the newer MIB_IF_ROW2 table.)
+IF_OPER_STATUS_OPERATIONAL = 5
+IF_TYPE_LOOPBACK = 24
 ERROR_INSUFFICIENT_BUFFER = 122
 PDH_FMT_DOUBLE = 0x00000200
 PDH_MORE_DATA = 0x800007D2
@@ -125,6 +167,15 @@ class MonitorConfig:
     refresh_ms: int = 250
     refresh_timing_ms: int = 1000
     show_on_start: bool = False
+    style: str = "osd"
+    position: str = "top_right"
+    scale: int = 100
+    color: str = "amber"
+    monitor: str = ""
+    show_graph: bool = True
+    hide_from_capture: bool = False
+    benchmark_seconds: int = 60
+    benchmark_hotkey: str = "Ctrl+F11"
 
     def to_dict(self) -> dict:
         return {
@@ -142,6 +193,18 @@ class MonitorConfig:
             "refresh_ms": _clamp(int(self.refresh_ms), 120, 2000),
             "refresh_timing_ms": _clamp(int(self.refresh_timing_ms), 250, 5000),
             "show_on_start": bool(self.show_on_start),
+            "style": self.style if self.style in STYLES else "osd",
+            "position": self.position if self.position in POSITIONS else "top_right",
+            "scale": _clamp(int(self.scale), 50, 250),
+            "color": self.color if self.color in OVERLAY_COLORS else "amber",
+            "monitor": str(self.monitor or ""),
+            "show_graph": bool(self.show_graph),
+            "hide_from_capture": bool(self.hide_from_capture),
+            "benchmark_seconds": (
+                int(self.benchmark_seconds)
+                if int(self.benchmark_seconds) in BENCHMARK_SECONDS else 60
+            ),
+            "benchmark_hotkey": str(self.benchmark_hotkey or ""),
         }
 
     @classmethod
@@ -171,6 +234,25 @@ class MonitorConfig:
                 _int(data.get("refresh_timing_ms", 1000), 1000), 250, 5000
             ),
             show_on_start=bool(data.get("show_on_start", False)),
+            style=str(data.get("style")) if data.get("style") in STYLES else "osd",
+            position=(
+                str(data.get("position")) if data.get("position") in POSITIONS
+                else "top_right"
+            ),
+            scale=_clamp(_int(data.get("scale", 100), 100), 50, 250),
+            color=(
+                str(data.get("color")) if data.get("color") in OVERLAY_COLORS
+                else "amber"
+            ),
+            monitor=str(data.get("monitor", "") or ""),
+            show_graph=bool(data.get("show_graph", True)),
+            hide_from_capture=bool(data.get("hide_from_capture", False)),
+            benchmark_seconds=(
+                _int(data.get("benchmark_seconds", 60), 60)
+                if _int(data.get("benchmark_seconds", 60), 60) in BENCHMARK_SECONDS
+                else 60
+            ),
+            benchmark_hotkey=str(data.get("benchmark_hotkey", "Ctrl+F11") or ""),
         )
 
 
@@ -509,11 +591,34 @@ class _PDH_FMT_COUNTERVALUE_ITEM_W(ctypes.Structure):
 _WIN32_READY = False
 
 
+def _private_dll(name: str):
+    """A module-private DLL handle.
+
+    ``ctypes.windll.<dll>`` is shared by every module, so two modules that
+    declare ``argtypes`` for the same function with different Structure classes
+    (the RAM cleaner also declares GlobalMemoryStatusEx) silently break each
+    other.  Private handles keep this module's prototypes to itself.
+    """
+    if os.name != "nt":
+        return None
+    try:
+        return ctypes.WinDLL(name)
+    except OSError:
+        return None
+
+
+_K32 = _private_dll("kernel32")
+_U32 = _private_dll("user32")
+_IPHLP = _private_dll("iphlpapi")
+_DWM = _private_dll("dwmapi")
+_PDH = _private_dll("pdh")
+
+
 def _configure_win32() -> None:
     global _WIN32_READY
     if _WIN32_READY or os.name != "nt":
         return
-    k = ctypes.windll.kernel32
+    k = _K32
     k.GetSystemTimes.argtypes = [
         ctypes.POINTER(wintypes.FILETIME), ctypes.POINTER(wintypes.FILETIME),
         ctypes.POINTER(wintypes.FILETIME),
@@ -534,7 +639,7 @@ def _configure_win32() -> None:
     ]
     k.QueryFullProcessImageNameW.restype = wintypes.BOOL
 
-    u = ctypes.windll.user32
+    u = _U32
     u.GetForegroundWindow.restype = wintypes.HWND
     u.GetWindowThreadProcessId.argtypes = [
         wintypes.HWND, ctypes.POINTER(wintypes.DWORD),
@@ -543,19 +648,19 @@ def _configure_win32() -> None:
     u.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     u.GetWindowTextW.restype = ctypes.c_int
 
-    ip = ctypes.windll.iphlpapi
+    ip = _IPHLP
     ip.GetIfTable.argtypes = [
         wintypes.LPVOID, ctypes.POINTER(wintypes.DWORD), wintypes.BOOL,
     ]
     ip.GetIfTable.restype = wintypes.DWORD
 
-    dwm = ctypes.windll.dwmapi
+    dwm = _DWM
     dwm.DwmGetCompositionTimingInfo.argtypes = [
         wintypes.HWND, ctypes.POINTER(_DWM_TIMING_INFO),
     ]
     dwm.DwmGetCompositionTimingInfo.restype = ctypes.c_long
 
-    pdh = ctypes.windll.pdh
+    pdh = _PDH
     pdh.PdhOpenQueryW.argtypes = [
         wintypes.LPCWSTR, ctypes.c_size_t, ctypes.POINTER(wintypes.HANDLE),
     ]
@@ -595,7 +700,7 @@ class GpuUsageCounter:
         if os.name != "nt":
             return
         try:
-            pdh = ctypes.windll.pdh
+            pdh = _PDH
             if pdh.PdhOpenQueryW(None, 0, ctypes.byref(self._query)) != 0:
                 return
             path = r"\GPU Engine(*)\Utilization Percentage"
@@ -613,7 +718,7 @@ class GpuUsageCounter:
     def close(self) -> None:
         if self._ready and self._query:
             try:
-                ctypes.windll.pdh.PdhCloseQuery(self._query)
+                _PDH.PdhCloseQuery(self._query)
             except Exception:
                 pass
         self._ready = False
@@ -627,7 +732,7 @@ class GpuUsageCounter:
         if not self._ready:
             return None
         try:
-            pdh = ctypes.windll.pdh
+            pdh = _PDH
             if pdh.PdhCollectQueryData(self._query) != 0:
                 return None
             size = wintypes.DWORD(0)
@@ -673,7 +778,7 @@ def memory_status() -> tuple[float | None, int | None, int | None]:
     try:
         status = _MEMORYSTATUSEX()
         status.dwLength = ctypes.sizeof(status)
-        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        if not _K32.GlobalMemoryStatusEx(ctypes.byref(status)):
             return None, None, None
         total = int(status.ullTotalPhys)
         available = int(status.ullAvailPhys)
@@ -692,7 +797,7 @@ def battery_percent() -> int | None:
         return None
     try:
         status = _SYSTEM_POWER_STATUS()
-        if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)):
+        if not _K32.GetSystemPowerStatus(ctypes.byref(status)):
             return None
         if int(status.BatteryLifePercent) == 255:
             return None
@@ -705,7 +810,7 @@ def network_counters() -> dict[int, tuple[int, int]]:
     if os.name != "nt":
         return {}
     try:
-        ip = ctypes.windll.iphlpapi
+        ip = _IPHLP
         size = wintypes.DWORD(0)
         status = ip.GetIfTable(None, ctypes.byref(size), False)
         if status not in (0, ERROR_INSUFFICIENT_BUFFER) or size.value == 0:
@@ -717,29 +822,48 @@ def network_counters() -> dict[int, tuple[int, int]]:
             return {}
         table = ctypes.cast(buffer, ctypes.POINTER(_MIB_IFTABLE)).contents
         base = ctypes.addressof(table.table)
-        counters: dict[int, tuple[int, int]] = {}
+        rows = []
         for index in range(int(table.dwNumEntries)):
             row = ctypes.cast(
                 base + index * ctypes.sizeof(_MIB_IFROW),
                 ctypes.POINTER(_MIB_IFROW),
             ).contents
-            if int(row.dwOperStatus) != IF_OPER_STATUS_OPERATIONAL:
-                continue
-            if int(row.dwType) == 24:  # loopback
-                continue
-            counters[int(row.dwIndex)] = (
-                int(row.dwInOctets), int(row.dwOutOctets)
-            )
-        return counters
+            rows.append((
+                int(row.dwIndex), int(row.dwType), int(row.dwOperStatus),
+                bytes(row.bPhysAddr[:min(8, int(row.dwPhysAddrLen))]),
+                int(row.dwInOctets), int(row.dwOutOctets),
+            ))
+        return operational_counters(rows)
     except Exception:
         return {}
+
+
+def operational_counters(rows) -> dict[int, tuple[int, int]]:
+    """Pick one counter pair per physical adapter.
+
+    *rows* are ``(index, type, oper_status, mac, in_octets, out_octets)``.
+    Windows lists every filter layer (WFP, QoS, native Wi-Fi...) of one
+    adapter as its own row with identical counters; counting them all would
+    multiply the measured speed, so only the first row per adapter is kept.
+    """
+    counters: dict[int, tuple[int, int]] = {}
+    seen: set[tuple] = set()
+    for index, if_type, oper, mac, rx, tx in rows:
+        if oper != IF_OPER_STATUS_OPERATIONAL or if_type == IF_TYPE_LOOPBACK:
+            continue
+        key = (mac, rx, tx) if mac else (index,)
+        if key in seen:
+            continue
+        seen.add(key)
+        counters[index] = (rx, tx)
+    return counters
 
 
 def foreground_window() -> tuple[int, str]:
     if os.name != "nt":
         return 0, ""
     try:
-        user32 = ctypes.windll.user32
+        user32 = _U32
         hwnd = user32.GetForegroundWindow()
         if not hwnd:
             return 0, ""
@@ -814,6 +938,9 @@ class MetricsCollector:
         self._fps_baseline: tuple[float, int] | None = None
         self._fps_time: float | None = None
         self._gpu = GpuUsageCounter()
+        # Optional (frames, seconds) callable; default is the shared counter
+        # (DWM, or Desktop Duplication where DWM does not count frames).
+        self.frame_source = None
         self._sample_cpu()
         self._last_net = network_counters()
         self._last_net_time = time.monotonic()
@@ -837,7 +964,7 @@ class MetricsCollector:
             idle = wintypes.FILETIME()
             kernel = wintypes.FILETIME()
             user = wintypes.FILETIME()
-            if not ctypes.windll.kernel32.GetSystemTimes(
+            if not _K32.GetSystemTimes(
                 ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)
             ):
                 return self._cpu_usage
@@ -880,41 +1007,41 @@ class MetricsCollector:
         if os.name != "nt":
             return None
         try:
-            timing = _DWM_TIMING_INFO()
-            timing.cbSize = ctypes.sizeof(timing)
-            if ctypes.windll.dwmapi.DwmGetCompositionTimingInfo(
-                None, ctypes.byref(timing)
-            ) != 0:
+            from . import frame_counter
+            sample = (self.frame_source or frame_counter.shared_sample)()
+            if sample is None:
                 return self._fps
-            frames = int(timing.cFramesDisplayed)
-            if frames <= 0:
-                frames = int(timing.cFrameDisplayed)
-            if frames <= 0:
-                return self._fps
+            frames, stamp = sample
             if self._fps_baseline is None:
-                self._fps_baseline = (now, frames)
+                self._fps_baseline = (stamp, frames)
+                self._fps_time = now
+                return self._fps
+            if (now - (self._fps_time or now)) * 1000.0 < self.refresh_timing_ms:
                 return self._fps
             last_time, last_frames = self._fps_baseline
-            elapsed = now - last_time
-            if elapsed * 1000.0 < self.refresh_timing_ms:
-                return self._fps
+            elapsed = window_seconds(stamp - last_time, now - (self._fps_time or now))
             delta = frames - last_frames
             if delta < 0:
-                # The composition counter restarted; rebaseline without a sample.
-                self._fps_baseline = (now, frames)
+                # The counter restarted; rebaseline without a sample.
+                self._fps_baseline = (stamp, frames)
+                self._fps_time = now
+                return self._fps
+            if elapsed <= 0 or delta <= 0:
+                # Nothing new reached the screen in this window.  After two
+                # empty windows report 0 instead of a stale number.
+                if (now - (self._fps_time or now)) * 1000.0 >= 2 * self.refresh_timing_ms:
+                    self._fps = 0.0
                 return self._fps
             fps = fps_from_frame_delta(delta, elapsed)
-            self._fps_baseline = (now, frames)
+            self._fps_baseline = (stamp, frames)
+            self._fps_time = now
             if fps is None:
-                # No unique frames presented: idle desktop or DWM composition
-                # disabled.  Keep the last real reading rather than showing 0.
                 return self._fps
             self._fps = fps
             self._fps_samples.append(fps)
             return self._fps
         except Exception:
             return self._fps
-
     def snapshot(self) -> Snapshot:
         now = time.monotonic()
         cpu_usage = self._sample_cpu()
@@ -942,6 +1069,194 @@ class MetricsCollector:
             net_down=down,
             net_up=up,
             battery=battery_percent(),
+            graphics_api=_frame_label(),
             foreground_pid=pid,
             foreground_title=title,
         )
+
+
+# --- Benchmark ----------------------------------------------------------------
+def window_seconds(frame_span: float, wall_span: float) -> float:
+    """Length of a counting window.
+
+    Frame timestamps are exact while frames keep coming.  When the screen was
+    mostly idle the frames can sit close together (two frames 1 ms apart would
+    read as 1000 FPS), so fall back to the wall-clock window then.
+    """
+    if wall_span > 0 and frame_span < 0.5 * wall_span:
+        return wall_span
+    return frame_span
+
+
+def _frame_label() -> str:
+    try:
+        from . import frame_counter
+        return frame_counter.shared().label
+    except Exception:
+        return "DWM unique frames"
+
+
+def dwm_frames_displayed() -> int | None:
+    """Cumulative unique frames DWM has presented (None when unavailable)."""
+    if os.name != "nt":
+        return None
+    try:
+        timing = _DWM_TIMING_INFO()
+        timing.cbSize = ctypes.sizeof(timing)
+        if _DWM.DwmGetCompositionTimingInfo(None, ctypes.byref(timing)) != 0:
+            return None
+        frames = int(timing.cFramesDisplayed) or int(timing.cFrameDisplayed)
+        return frames if frames > 0 else None
+    except Exception:
+        return None
+
+
+def summarize_benchmark(windows: list[tuple[float, int]], cpu: list[float],
+                        gpu: list[float], ram: list[float]) -> dict:
+    """Turn (seconds, frames) windows into avg / 1% / 0.1% low numbers.
+
+    Average FPS is total frames / total time.  The lows are percentiles of the
+    per-window FPS (100 ms windows), the usual way frame-counter tools report
+    them when per-frame timestamps are not available.
+    """
+    total_time = sum(seconds for seconds, _frames in windows)
+    total_frames = sum(frames for _seconds, frames in windows)
+    rates = [frames / seconds for seconds, frames in windows if seconds > 0]
+    avg = total_frames / total_time if total_time > 0 else None
+
+    def mean(values):
+        values = [v for v in values if v is not None]
+        return sum(values) / len(values) if values else None
+
+    return {
+        "avg_fps": avg,
+        "low_1": percentile_low(rates, 0.01),
+        "low_01": percentile_low(rates, 0.001),
+        "min_fps": min(rates) if rates else None,
+        "max_fps": max(rates) if rates else None,
+        "frame_time_ms": (1000.0 / avg) if avg else None,
+        "cpu_avg": mean(cpu),
+        "gpu_avg": mean(gpu),
+        "ram_avg": mean(ram),
+        "seconds": round(total_time, 1),
+        "windows": len(rates),
+    }
+
+
+class Benchmark:
+    """N-second benchmark: samples DWM frames every 100 ms on a thread.
+
+    The overlay feeds CPU / GPU / RAM snapshots in with ``add_snapshot``.
+    """
+
+    WINDOW = 0.1
+
+    def __init__(self, seconds: int = 60, frame_source=None, clock=None):
+        self.seconds = int(seconds)
+        if frame_source is None:
+            from . import frame_counter
+            frame_source = frame_counter.shared_sample
+        # Returns cumulative frames, or (frames, seconds-of-newest-frame).
+        self.frame_source = frame_source
+        self.clock = clock or time.monotonic
+        self.windows: list[tuple[float, int]] = []
+        self.cpu: list[float] = []
+        self.gpu: list[float] = []
+        self.ram: list[float] = []
+        self.started = 0.0
+        self.result: dict | None = None
+        self.title = ""
+        self._stop = None
+        self._thread = None
+
+    @property
+    def running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def remaining(self) -> float:
+        if not self.started:
+            return float(self.seconds)
+        return max(0.0, self.seconds - (self.clock() - self.started))
+
+    def start(self, title: str = "") -> None:
+        import threading
+        self.title = title
+        self.windows.clear()
+        self.cpu.clear()
+        self.gpu.clear()
+        self.ram.clear()
+        self.result = None
+        self.started = self.clock()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="7vx-benchmark",
+                                        daemon=True)
+        self._thread.start()
+
+    def _sample(self) -> tuple[int, float] | None:
+        try:
+            value = self.frame_source()
+        except Exception:
+            return None
+        if value is None:
+            return None
+        if isinstance(value, tuple):
+            return int(value[0]), float(value[1])
+        return int(value), self.clock()
+
+    def _run(self) -> None:
+        last = self._sample()
+        last_wall = self.clock()
+        end = self.started + self.seconds
+        while not self._stop.is_set():
+            self._stop.wait(self.WINDOW)
+            now = self.clock()
+            current = self._sample()
+            if current is None or last is None or current[0] < last[0]:
+                last, last_wall = current, now
+            elif current[1] > last[1]:
+                self.windows.append((
+                    window_seconds(current[1] - last[1], now - last_wall),
+                    current[0] - last[0],
+                ))
+                last, last_wall = current, now
+            # else: no newer frame timestamp yet - keep widening this window.
+            if now >= end:
+                break
+        self.finish()
+
+    def add_snapshot(self, snapshot: "Snapshot") -> None:
+        if not self.running:
+            return
+        if snapshot.cpu_usage is not None:
+            self.cpu.append(float(snapshot.cpu_usage))
+        if snapshot.gpu_usage is not None:
+            self.gpu.append(float(snapshot.gpu_usage))
+        if snapshot.ram_usage is not None:
+            self.ram.append(float(snapshot.ram_usage))
+        if snapshot.foreground_title and not self.title:
+            self.title = snapshot.foreground_title
+
+    def finish(self) -> dict:
+        if self.result is None:
+            result = summarize_benchmark(list(self.windows), self.cpu, self.gpu, self.ram)
+            result["title"] = self.title[:80]
+            result["when"] = time.strftime("%Y-%m-%d %H:%M")
+            result["planned"] = self.seconds
+            self.result = result
+        return self.result
+
+    def cancel(self) -> None:
+        if self._stop is not None:
+            self._stop.set()
+
+
+def load_benchmarks() -> list[dict]:
+    data = load_json(data_dir() / BENCHMARK_FILE, [])
+    return [item for item in data if isinstance(item, dict)] if isinstance(data, list) else []
+
+
+def save_benchmark(result: dict) -> list[dict]:
+    history = [result] + load_benchmarks()
+    history = history[:25]
+    save_json(data_dir() / BENCHMARK_FILE, history)
+    return history

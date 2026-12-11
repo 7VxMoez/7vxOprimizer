@@ -518,7 +518,7 @@ def apply_settings(
         except Exception as rollback_exc:
             raise SettingsError(
                 "%s\n\nAutomatic rollback also failed. The pre-apply snapshot "
-                "was kept; use RESTORE LAST APPLIED to try again.\n%s"
+                "was kept; use “Restore last applied” to try again.\n%s"
                 % (exc, rollback_exc)
             ) from exc
         raise SettingsError(

@@ -7,29 +7,34 @@ import sys
 from ctypes import wintypes
 
 from PySide6.QtCore import (
-    QEasingCurve, QEvent, QPropertyAnimation, QThread, QTimer, Qt, Signal,
+    QEasingCurve, QEvent, QParallelAnimationGroup, QPoint, QPropertyAnimation,
+    QSize, QThread, QTimer, Qt, Signal,
 )
 from PySide6.QtGui import (
     QAction, QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen,
     QPixmap,
 )
 from PySide6.QtWidgets import (
-    QAbstractButton, QApplication, QButtonGroup, QGraphicsOpacityEffect,
+    QAbstractButton, QApplication, QButtonGroup, QFrame, QGraphicsOpacityEffect,
     QHBoxLayout, QLabel, QMainWindow, QMenu, QMessageBox, QPushButton,
-    QSizePolicy, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
+    QScrollArea, QScrollBar, QSizePolicy, QStackedWidget, QSystemTrayIcon,
+    QVBoxLayout, QWidget,
 )
 
 from .. import VERSION
 from ..core.adb import DeviceSession
+from ..engine import hotkeys as hotkeys_engine
 from ..engine.editor import ActiveEditor
 from ..engine.state import AppState
 from . import theme
+from . import icons
 from .widgets import (
-    AuroraBackground, BrandMark, NavButton, Panel, Pill, WindowButton,
-    font_for, h_line,
+    AuroraBackground, BrandMark, ElidedLabel, NavButton, NavList, Panel, Pill,
+    Toast, ToolButton, WindowButton, font_for, h_line, reduced_motion,
 )
 from .pages import adb_boost as adb_boost_page
 from .pages import backups as backups_page
+from .pages import crosshair as crosshair_page
 from .pages import dashboard as dashboard_page
 from .pages import deep_clean as deep_clean_page
 from .pages import display_resolution as display_resolution_page
@@ -43,28 +48,41 @@ from .pages import macro as macro_page
 from .pages import mouse_dpi as mouse_dpi_page
 from .pages import optimize as optimize_page
 from .pages import ram_cleaner as ram_cleaner_page
+from .pages import recorder as recorder_page
 from .pages import resolution as resolution_page
+from .pages import safe_tweaks as safe_tweaks_page
 from .pages import settings as settings_page
 
-NAV = [
-    ("dashboard", "Dashboard"),
-    ("editor", "Graphics Editor"),
-    ("joystick", "Joystick Speed"),
-    ("resolution", "GameLoop Resolution"),
-    ("display_resolution", "Display Resolution"),
-    ("gameloop_settings", "GameLoop Settings"),
-    ("mouse_dpi", "Mouse Studio"),
-    ("display_studio", "Overlay & Visuals"),
-    ("jump_prone", "Jump + Prone"),
-    ("macro", "Macro / Recoil"),
-    ("ram_cleaner", "RAM Cleaner"),
-    ("optimize", "Optimizer + Tools"),
-    ("adb_boost", "ADB Boost"),
-    ("launcher", "GameLoop Launcher"),
-    ("clean", "Deep Clean"),
-    ("backups", "Snapshots"),
-    ("settings", "Settings"),
+NAV_GROUPS = [
+    ("Gameplay", (
+        ("dashboard", "Overview"),
+        ("editor", "Graphics Editor"),
+        ("joystick", "Joystick Speed"),
+        ("resolution", "GameLoop Resolution"),
+        ("display_resolution", "Display Resolution"),
+        ("gameloop_settings", "GameLoop Settings"),
+    )),
+    ("Tuning", (
+        ("mouse_dpi", "Mouse Studio"),
+        ("display_studio", "FPS Overlay & Visuals"),
+        ("crosshair", "Crosshair"),
+        ("recorder", "Screen Recorder"),
+        ("jump_prone", "Jump & Prone"),
+        ("macro", "Macro & Recoil"),
+        ("ram_cleaner", "RAM Cleaner"),
+        ("optimize", "Performance & Boost"),
+        ("safe_tweaks", "Safe Tweaks"),
+        ("adb_boost", "ADB Boost"),
+    )),
+    ("System", (
+        ("launcher", "Launcher"),
+        ("clean", "Storage Clean"),
+        ("backups", "Snapshots & Recovery"),
+        ("settings", "Settings"),
+    )),
 ]
+
+NAV = [(nav_id, label) for _group, items in NAV_GROUPS for nav_id, label in items]
 
 HOTKEY_SETTINGS = 0x7A01
 HOTKEY_MONITOR = 0x7A02
@@ -77,6 +95,21 @@ VK_TAB = 0x09
 VK_F5 = 0x74
 VK_F10 = 0x79
 
+# User-chosen shortcuts (Screen Recorder, Crosshair, FPS benchmark).
+ACTION_HOTKEY_BASE = 0x7A20
+ACTION_HOTKEYS = (
+    "record", "replay_save", "replay_toggle", "screenshot", "crosshair",
+    "benchmark",
+)
+ACTION_LABELS = {
+    "record": "Start / stop recording",
+    "replay_save": "Save instant replay",
+    "replay_toggle": "Instant replay on / off",
+    "screenshot": "Screenshot",
+    "crosshair": "Crosshair on / off",
+    "benchmark": "60-second benchmark",
+}
+
 PAGES = {
     "dashboard": dashboard_page.DashboardPage,
     "editor": editor_page.GraphicsEditorPage,
@@ -86,10 +119,13 @@ PAGES = {
     "gameloop_settings": gameloop_settings_page.GameLoopSettingsPage,
     "mouse_dpi": mouse_dpi_page.MouseDpiPage,
     "display_studio": display_studio_page.DisplayStudioPage,
+    "crosshair": crosshair_page.CrosshairPage,
+    "recorder": recorder_page.RecorderPage,
     "jump_prone": jump_prone_page.JumpPronePage,
     "macro": macro_page.MacroPage,
     "ram_cleaner": ram_cleaner_page.RamCleanerPage,
     "optimize": optimize_page.OptimizePage,
+    "safe_tweaks": safe_tweaks_page.SafeTweaksPage,
     "adb_boost": adb_boost_page.AdbBoostPage,
     "launcher": launcher_page.GameLoopLauncherPage,
     "clean": deep_clean_page.DeepCleanPage,
@@ -117,8 +153,9 @@ def make_app_icon() -> QIcon:
     shape = QPainterPath()
     shape.addRoundedRect(4, 4, 120, 120, 28, 28)
     grad = QLinearGradient(4, 4, 124, 124)
-    grad.setColorAt(0.0, QColor("#22D3EE"))
-    grad.setColorAt(1.0, QColor("#3B82F6"))
+    grad.setColorAt(0.0, QColor("#FFE08A"))
+    grad.setColorAt(0.45, QColor("#FFC61A"))
+    grad.setColorAt(1.0, QColor("#F59E0B"))
     p.fillPath(shape, grad)
     p.setPen(QPen(QColor(255, 255, 255, 80), 2))
     p.drawPath(shape)
@@ -166,11 +203,19 @@ class MainWindow(QMainWindow):
         self._page_classes = dict(PAGES)
         self.task: TaskWorker | None = None
         self._toast_anim = None
+        self._toasts: list[Toast] = []
+        self._page_anim = None
+        self._page_effect = None
+        self._page_anim_token = 0
         self._tray: QSystemTrayIcon | None = None
         self._quitting = False
         self._tray_hint_shown = False
         self._hotkeys: dict[int, bool] = {}
         self._hotkey_errors: list[str] = []
+        self._action_hotkeys: dict[str, tuple[str, bool]] = {}
+        self._history: list[str] = []
+        self._current_nav = ""
+        self._reduced_motion = reduced_motion()
 
         self.setWindowTitle(
             "7vxOptimizer \u2014 GameLoop, Windows, Mouse & Overlay Optimizer \u00b7 by 7Vx MOEZ"
@@ -184,21 +229,27 @@ class MainWindow(QMainWindow):
 
         root = AuroraBackground()
         self._root_bg = root
-        root_lay = QHBoxLayout(root)
-        root_lay.setContentsMargins(14, 14, 14, 14)
-        root_lay.setSpacing(14)
+        root_lay = QVBoxLayout(root)
+        root_lay.setContentsMargins(0, 0, 0, 0)
+        root_lay.setSpacing(0)
+
+        self.topbar = self._build_toolbar()
+        root_lay.addWidget(self.topbar)
+
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
         self.sidebar = self._build_sidebar()
-        root_lay.addWidget(self.sidebar)
+        body.addWidget(self.sidebar)
 
         right = QVBoxLayout()
-        right.setContentsMargins(0, 0, 0, 0)
-        right.setSpacing(12)
-        self.topbar = self._build_topbar()
-        right.addWidget(self.topbar)
+        right.setContentsMargins(4, 4, 4, 0)
+        right.setSpacing(0)
         self.stack = QStackedWidget()
         self.stack.setStyleSheet("background: transparent;")
         right.addWidget(self.stack, 1)
-        root_lay.addLayout(right, 1)
+        body.addLayout(right, 1)
+        root_lay.addLayout(body, 1)
         self.setCentralWidget(root)
 
         # Lazy page construction keeps startup fast and lowers idle RAM/CPU:
@@ -206,8 +257,9 @@ class MainWindow(QMainWindow):
         self._create_page("dashboard")
         self._setup_tray()
         self._register_hotkeys()
+        QTimer.singleShot(400, self._register_action_hotkeys)
 
-        self.apply_accent(str(state.get("accent", "cyan") or "cyan"))
+        self.apply_accent(str(state.get("accent", "amber") or "amber"))
         self._select("dashboard")
         self._install_window_chrome()
         self._sync_window_buttons()
@@ -313,6 +365,97 @@ class MainWindow(QMainWindow):
             pass
         self._hotkeys.clear()
 
+    # ------------------------------------------------- user-chosen hotkeys
+    def _register_action_hotkeys(self) -> None:
+        """Register the recorder / crosshair / benchmark shortcuts and start
+        anything the user asked to run when the app opens."""
+        try:
+            from ..engine import crosshair as ch_engine
+            from ..engine import performance_monitor as pm_engine
+            from ..engine import screen_recorder as sr_engine
+            rec = sr_engine.load_config()
+            cross = ch_engine.load_config()
+            monitor = pm_engine.load_config()
+            wanted = {
+                "record": rec.hotkey_record,
+                "replay_save": rec.hotkey_replay_save,
+                "replay_toggle": rec.hotkey_replay_toggle,
+                "screenshot": rec.hotkey_screenshot,
+                "crosshair": cross.hotkey,
+                "benchmark": monitor.benchmark_hotkey,
+            }
+        except Exception as exc:
+            self._hotkey_errors.append(str(exc))
+            return
+        for action, text in wanted.items():
+            self.set_action_hotkey(action, text)
+        try:
+            if cross.enabled:
+                page = self._create_page("crosshair")
+                if page is not None:
+                    page.start_from_saved()
+            if rec.replay_on_start:
+                page = self._create_page("recorder")
+                if page is not None:
+                    page.autostart_replay()
+        except Exception as exc:
+            self._hotkey_errors.append(str(exc))
+
+    def set_action_hotkey(self, action: str, text: str) -> tuple[bool, str]:
+        """(Re)register one user shortcut. Returns (ok, message)."""
+        if action not in ACTION_HOTKEYS:
+            return False, "Unknown action"
+        hotkey_id = ACTION_HOTKEY_BASE + ACTION_HOTKEYS.index(action)
+        if os.name != "nt":
+            return False, "Windows only"
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.RegisterHotKey.argtypes = [
+            wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT,
+        ]
+        user32.RegisterHotKey.restype = wintypes.BOOL
+        user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+        user32.UnregisterHotKey.restype = wintypes.BOOL
+        handle = wintypes.HWND(int(self.winId()))
+        if self._action_hotkeys.get(action, ("", False))[1]:
+            user32.UnregisterHotKey(handle, hotkey_id)
+        self._action_hotkeys[action] = ("", False)
+        text = str(text or "").strip()
+        if not text:
+            return True, "Off"
+        try:
+            modifiers, virtual_key = hotkeys_engine.parse(text)
+            label = hotkeys_engine.normalize(text)
+        except hotkeys_engine.HotkeyError as exc:
+            return False, str(exc)
+        for other, (other_text, other_ok) in self._action_hotkeys.items():
+            if other != action and other_ok and other_text == label:
+                return False, "%s is already used for %s" % (
+                    label, ACTION_LABELS.get(other, other))
+        ok = bool(user32.RegisterHotKey(
+            handle, hotkey_id, modifiers | hotkeys_engine.MOD_NOREPEAT, virtual_key,
+        ))
+        self._action_hotkeys[action] = (label, ok)
+        if not ok:
+            return False, "%s is taken by another app (or Windows)" % label
+        return True, label
+
+    def action_hotkey(self, action: str) -> tuple[str, bool]:
+        return self._action_hotkeys.get(action, ("", False))
+
+    def _run_action(self, action: str) -> None:
+        if action in ("record", "replay_save", "replay_toggle", "screenshot"):
+            page = self._create_page("recorder")
+            if page is not None:
+                page.run_hotkey(action)
+        elif action == "crosshair":
+            page = self._create_page("crosshair")
+            if page is not None:
+                page.toggle_overlay()
+        elif action == "benchmark":
+            page = self._create_page("display_studio")
+            if page is not None:
+                page.toggle_benchmark()
+
     def hotkey_status(self) -> dict[str, bool]:
         return {
             "settings": bool(self._hotkeys.get(HOTKEY_SETTINGS)),
@@ -360,9 +503,39 @@ class MainWindow(QMainWindow):
                     if hotkey_id in self._hotkeys:
                         self._run_hotkey(hotkey_id)
                         return True, 0
+                    index = hotkey_id - ACTION_HOTKEY_BASE
+                    if 0 <= index < len(ACTION_HOTKEYS):
+                        # Defer so the native message returns at once.
+                        action = ACTION_HOTKEYS[index]
+                        QTimer.singleShot(0, lambda a=action: self._run_action(a))
+                        return True, 0
         except Exception:
             pass
         return super().nativeEvent(eventType, message)
+
+    def restart_as_admin(self) -> None:
+        """Relaunch elevated (UAC prompt), then quit this copy."""
+        from ..core import elevation
+        if elevation.is_admin():
+            self.toast("Already running as administrator", "ok")
+            return
+        for page in self.pages.values():
+            stop = getattr(page, "stop_inputs", None)
+            if callable(stop):
+                try:
+                    stop()
+                except Exception:
+                    pass
+        # Free the global shortcuts first so the new copy can take them.
+        self._unregister_hotkeys()
+        for action in list(self._action_hotkeys):
+            self.set_action_hotkey(action, "")
+        if not elevation.relaunch_as_admin():
+            self.toast("Administrator restart was cancelled", "muted")
+            self._register_hotkeys()
+            self._register_action_hotkeys()
+            return
+        self._quit_app()
 
     def _quit_app(self) -> None:
         if self.is_busy:
@@ -384,46 +557,196 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ sidebar
     def _build_sidebar(self) -> QWidget:
         side = Panel()
-        side.setFixedWidth(244)
+        side.set_sidebar(True)
+        side.setFixedWidth(256)
         side.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
         v = side.body()
-        v.setContentsMargins(16, 14, 16, 12)
+        v.setContentsMargins(14, 22, 15, 14)
         v.setSpacing(2)
 
-        logo_row = QHBoxLayout()
-        logo_row.setSpacing(11)
-        logo_row.addWidget(BrandMark(44))
+        head = QHBoxLayout()
+        head.setContentsMargins(4, 0, 2, 0)
+        head.setSpacing(8)
+        title = QLabel("Workspace")
+        title.setFont(font_for(16.0, 600, heading=True))
+        head.addWidget(title, 0, Qt.AlignVCenter)
+        head.addStretch(1)
+        count = QLabel("%d tools" % len(NAV))
+        count.setObjectName("safeChip")
+        count.setFont(font_for(7.6, 700))
+        count.setToolTip("Tools in this workspace")
+        head.addWidget(count, 0, Qt.AlignVCenter)
+        v.addLayout(head)
+
+        sub = QLabel("Windows \u00b7 GameLoop \u00b7 Overlay")
+        sub.setObjectName("faint")
+        sub.setFont(font_for(8.6, 400))
+        sub.setContentsMargins(4, 0, 0, 0)
+        v.addWidget(sub)
+        v.addSpacing(8)
+
+        # Scrollable grouped navigation keeps all 17 pages reachable on
+        # shorter windows without shrinking the tap targets.
+        self.nav_list = NavList()
+        for group, items in NAV_GROUPS:
+            self.nav_list.add_group(group)
+            for nav_id, label in items:
+                self.nav_list.add_item(nav_id, label)
+        self.nav_group = QButtonGroup(self)
+        self.nav_group.setExclusive(True)
+        for button in self.nav_list.buttons():
+            self.nav_group.addButton(button)
+            button.clicked.connect(
+                lambda _checked=False, n=button.nav_id: self._select(n)
+            )
+
+        nav_scroll = QScrollArea()
+        nav_scroll.setWidgetResizable(True)
+        nav_scroll.setFrameShape(QFrame.NoFrame)
+        nav_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        nav_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        nav_scroll.setWidget(self.nav_list)
+        nav_scroll.setStyleSheet(
+            "QScrollArea { background: transparent; border: none; }"
+        )
+        self.nav_scroll = nav_scroll
+        v.addWidget(nav_scroll, 1)
+
+        v.addSpacing(8)
+        note = QFrame()
+        note.setObjectName("noteBox")
+        nl = QHBoxLayout(note)
+        nl.setContentsMargins(11, 10, 11, 10)
+        nl.setSpacing(10)
+        shield = QLabel()
+        shield.setPixmap(icons.pixmap("shield", 18, theme.current()["accent"]))
+        shield.setFixedSize(20, 20)
+        nl.addWidget(shield, 0, Qt.AlignTop)
+        ncol = QVBoxLayout()
+        ncol.setSpacing(2)
+        nl_title = QLabel("Local & reversible")
+        nl_title.setFont(font_for(9.4, 600))
+        ncol.addWidget(nl_title)
+        tip = QLabel(
+            "No root, no anti-cheat bypass. Close hides 7vxOptimizer to the "
+            "tray; hotkeys keep working."
+        )
+        tip.setObjectName("sub")
+        tip.setFont(font_for(8.4, 400))
+        tip.setWordWrap(True)
+        ncol.addWidget(tip)
+        nl.addLayout(ncol, 1)
+        self._shield_icon = shield
+        v.addWidget(note)
+        v.addSpacing(10)
+
+        about = QHBoxLayout()
+        about.setContentsMargins(4, 0, 0, 0)
+        about.setSpacing(10)
+        about.addWidget(BrandMark(32), 0, Qt.AlignVCenter)
         col = QVBoxLayout()
         col.setSpacing(0)
-        app = QLabel("7vx")
-        app.setObjectName("brand")
-        app.setFont(font_for(14.2, 800, spacing=0.4))
-        app2 = QLabel("OPTIMIZER")
-        app2.setObjectName("brandSub")
-        app2.setFont(font_for(7.3, 800, spacing=1.7))
-        by = QLabel("GameLoop \u00b7 Windows \u00b7 Mouse")
-        by.setObjectName("faint")
-        by.setFont(font_for(7.2, 500))
-        col.addWidget(app)
-        col.addWidget(app2)
-        col.addWidget(by)
-        logo_row.addLayout(col, 1)
-        v.addLayout(logo_row)
+        name = QLabel("7vx OPTIMIZER")
+        name.setFont(font_for(10.4, 700, heading=True))
+        ver = QLabel("v%s \u00b7 by 7Vx MOEZ" % VERSION)
+        ver.setObjectName("faint")
+        ver.setFont(font_for(8.2, 400))
+        col.addWidget(name)
+        col.addWidget(ver)
+        about.addLayout(col, 1)
+        v.addLayout(about)
+        return side
 
-        v.addSpacing(7)
-        v.addWidget(h_line())
-        v.addSpacing(6)
+    # ------------------------------------------------------------------ toolbar
+    def _build_toolbar(self) -> QWidget:
+        bar = QFrame()
+        bar.setObjectName("toolbar")
+        bar.setFixedHeight(54)
+        h = QHBoxLayout(bar)
+        h.setContentsMargins(16, 8, 10, 8)
+        h.setSpacing(6)
 
-        work_row = QHBoxLayout()
-        work_row.setContentsMargins(0, 0, 0, 0)
-        work_row.setSpacing(6)
-        work = QLabel("WORKSPACE")
-        work.setObjectName("eyebrow")
-        work.setFont(font_for(7.5, 800, spacing=1.6))
-        work_row.addWidget(work, 0, Qt.AlignVCenter)
-        work_row.addStretch(1)
+        h.addWidget(BrandMark(30), 0, Qt.AlignVCenter)
+        h.addSpacing(4)
+        brand = QHBoxLayout()
+        brand.setSpacing(5)
+        mark = QLabel("7vx")
+        mark.setObjectName("accent")
+        mark.setFont(font_for(13.0, 700, heading=True))
+        word = QLabel("OPTIMIZER")
+        word.setFont(font_for(13.0, 700, heading=True))
+        brand.addWidget(mark)
+        brand.addWidget(word)
+        h.addLayout(brand)
+        badge = QLabel("v%s" % VERSION)
+        badge.setObjectName("verChip")
+        badge.setFont(font_for(7.6, 600))
+        h.addSpacing(4)
+        h.addWidget(badge, 0, Qt.AlignVCenter)
 
-        # Window controls live in the sidebar; the native title bar is removed.
+        line = QFrame()
+        line.setObjectName("toolDivider")
+        line.setFixedSize(1, 22)
+        h.addSpacing(10)
+        h.addWidget(line, 0, Qt.AlignVCenter)
+        h.addSpacing(6)
+
+        self.back_btn = ToolButton("back", "Back to the previous page")
+        self.back_btn.setEnabled(False)
+        self.back_btn.clicked.connect(self._go_back)
+        h.addWidget(self.back_btn, 0, Qt.AlignVCenter)
+
+        self._tool_buttons: dict[str, ToolButton] = {}
+        quick = (
+            ("dashboard", "Overview"),
+            ("editor", "Graphics Editor"),
+            ("display_studio", "Overlay & Visuals"),
+            ("ram_cleaner", "Free up RAM"),
+            ("settings", "Settings"),
+        )
+        for nav_id, tip in quick:
+            button = ToolButton(nav_id, tip)
+            button.setCheckable(True)
+            button.clicked.connect(
+                lambda _checked=False, n=nav_id: self._select(n)
+            )
+            self._tool_buttons[nav_id] = button
+            h.addWidget(button, 0, Qt.AlignVCenter)
+
+        h.addStretch(1)
+
+        self.conn_pill = Pill("Not connected")
+        self.conn_pill.setFixedHeight(34)
+        self.conn_pill.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.conn_pill.set_pulse(True)
+        h.addWidget(self.conn_pill, 0, Qt.AlignVCenter)
+
+        self.conn_label = ElidedLabel("No device")
+        self.conn_label.setObjectName("faint")
+        self.conn_label.setFont(font_for(8.6, 400))
+        # Preferred policy keeps ElidedLabel from collapsing to zero width.
+        self.conn_label.setFixedWidth(150)
+        self.conn_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+        h.addSpacing(4)
+        h.addWidget(self.conn_label, 0, Qt.AlignVCenter)
+
+        self.top_connect = QPushButton("Connect")
+        self.top_connect.setObjectName("connectBtn")
+        self.top_connect.setCursor(Qt.PointingHandCursor)
+        self.top_connect.setFixedHeight(34)
+        self.top_connect.setMinimumWidth(118)
+        self.top_connect.setFont(font_for(9.4, 600))
+        self.top_connect.clicked.connect(self.connect_device)
+        h.addWidget(self.top_connect, 0, Qt.AlignVCenter)
+
+        line2 = QFrame()
+        line2.setObjectName("toolDivider")
+        line2.setFixedSize(1, 22)
+        h.addSpacing(8)
+        h.addWidget(line2, 0, Qt.AlignVCenter)
+        h.addSpacing(4)
+
+        # Window controls live in the toolbar; the native title bar is removed.
         self.min_btn = WindowButton("min")
         self.min_btn.setToolTip("Minimize")
         self.min_btn.clicked.connect(self.showMinimized)
@@ -434,88 +757,7 @@ class MainWindow(QMainWindow):
         self.close_btn.setToolTip("Hide to notification area (tray)")
         self.close_btn.clicked.connect(self.close)
         for button in (self.min_btn, self.max_btn, self.close_btn):
-            work_row.addWidget(button, 0, Qt.AlignVCenter)
-        v.addLayout(work_row)
-
-        self.nav_group = QButtonGroup(self)
-        self.nav_group.setExclusive(True)
-        for nav_id, label in NAV:
-            btn = NavButton(nav_id, label)
-            self.nav_group.addButton(btn)
-            btn.clicked.connect(lambda _checked=False, n=nav_id: self._select(n))
-            v.addWidget(btn)
-
-        v.addStretch(1)
-
-        info = QLabel(
-            "Real Windows tools · verified changes\n"
-            "Snapshots in app data (not next to EXE)\n"
-            "Close hides to tray · Quit from tray"
-        )
-        info.setObjectName("faint")
-        info.setFont(font_for(7.8, 500))
-        info.setWordWrap(True)
-        v.addWidget(info)
-        v.addSpacing(8)
-        v.addWidget(h_line())
-        v.addSpacing(7)
-
-        chip = QLabel("NO ROOT \u00b7 REVERSIBLE \u00b7 TRAY")
-        chip.setObjectName("safeChip")
-        chip.setAlignment(Qt.AlignCenter)
-        chip.setFont(font_for(7.0, 800, spacing=0.8))
-        v.addWidget(chip)
-        ver = QLabel("v%s \u00b7 by 7Vx MOEZ" % VERSION)
-        ver.setObjectName("faint")
-        ver.setAlignment(Qt.AlignCenter)
-        ver.setFont(font_for(7.4, 500))
-        v.addWidget(ver)
-        return side
-
-    # ------------------------------------------------------------------ topbar
-    def _build_topbar(self) -> QWidget:
-        bar = Panel(row=True)
-        bar.setFixedHeight(68)
-        h = QHBoxLayout()
-        h.setContentsMargins(2, 0, 2, 0)
-        h.setSpacing(10)
-
-        col = QVBoxLayout()
-        col.setSpacing(0)
-        self.page_title = QLabel("Dashboard")
-        self.page_title.setFont(font_for(12.6, 800, spacing=0.2))
-        self.page_title.setMaximumWidth(520)
-        self.page_sub = QLabel(
-            "GameLoop, Windows and mouse tools with measured results"
-        )
-        self.page_sub.setObjectName("sub")
-        self.page_sub.setFont(font_for(8.6, 500))
-        self.page_sub.setMaximumWidth(520)
-        col.addWidget(self.page_title)
-        col.addWidget(self.page_sub)
-        h.addLayout(col)
-        h.addStretch(1)
-
-        self.conn_pill = Pill("Not Connected")
-        h.addWidget(self.conn_pill)
-
-        self.conn_label = QLabel("No device")
-        self.conn_label.setObjectName("faint")
-        self.conn_label.setFont(font_for(8.3, 500))
-        self.conn_label.setMaximumWidth(270)
-        h.addWidget(self.conn_label)
-
-        self.top_connect = QPushButton("CONNECT")
-        self.top_connect.setObjectName("ghost")
-        self.top_connect.setCursor(Qt.PointingHandCursor)
-        self.top_connect.setFixedHeight(30)
-        self.top_connect.setFont(font_for(8.2, 700))
-        self.top_connect.clicked.connect(self.connect_device)
-        h.addWidget(self.top_connect)
-
-        # Window controls live in the sidebar; the native title bar is removed.
-
-        bar.body().addLayout(h)
+            h.addWidget(button, 0, Qt.AlignVCenter)
         return bar
 
     # --------------------------------------------------------- window chrome
@@ -524,6 +766,15 @@ class MainWindow(QMainWindow):
         self._root_bg.setMouseTracking(True)
         for widget in (self.topbar, self.sidebar):
             for target in [widget] + widget.findChildren(QWidget):
+                # Scroll areas and their viewports need normal mouse input
+                # (wheel, scrollbar drag); do not turn those into window drags.
+                if isinstance(target, (QScrollBar, QScrollArea)):
+                    continue
+                parent = target.parent()
+                if isinstance(parent, QScrollArea):
+                    continue
+                if parent is not None and isinstance(parent.parent(), QScrollArea):
+                    continue
                 target.installEventFilter(self)
         self._root_bg.installEventFilter(self)
 
@@ -597,21 +848,100 @@ class MainWindow(QMainWindow):
         if event.type() == QEvent.WindowStateChange:
             self._sync_window_buttons()
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if getattr(self, "_toasts", None):
+            self._reflow_toasts(animate=False)
+
     # ------------------------------------------------------------------ navigation
-    def _select(self, nav_id: str):
+    def _go_back(self):
+        while self._history:
+            previous = self._history.pop()
+            if previous != self._current_nav and previous in self._page_classes:
+                self._select(previous, remember=False)
+                break
+        self._sync_back_button()
+
+    def _sync_back_button(self):
+        button = getattr(self, "back_btn", None)
+        if button is not None:
+            button.setEnabled(bool(self._history))
+
+    def _select(self, nav_id: str, remember: bool = True):
         page = self._create_page(nav_id)
         if page is None:
             return
-        self.stack.setCurrentWidget(page)
-        title = str(getattr(page, "title", ""))
-        subtitle = str(getattr(page, "subtitle", ""))
-        self.page_title.setText(title)
-        self.page_title.setToolTip(title)
-        self.page_sub.setText(subtitle)
-        self.page_sub.setToolTip(subtitle)
+        changed = self.stack.currentWidget() is not page
+        if changed and remember and self._current_nav:
+            self._history.append(self._current_nav)
+            del self._history[:-30]
+        self._current_nav = nav_id
+        self._sync_back_button()
+        if changed:
+            self.stack.setCurrentWidget(page)
+            self._animate_page(page)
         for button in self.nav_group.buttons():
             button.setChecked(getattr(button, "nav_id", "") == nav_id)
+        for tool_id, tool in getattr(self, "_tool_buttons", {}).items():
+            tool.setChecked(tool_id == nav_id)
+        self.nav_list.select(nav_id)
+        # Keep the active page and its group heading visible when selection
+        # comes from a hotkey or a programmatic jump rather than a nav click.
+        header = self.nav_list.group_header(nav_id)
+        if header is not None:
+            # Align the group heading to the top so the nav never opens on a
+            # half-clipped group label, then make sure the active row is seen.
+            y = header.mapTo(self.nav_list, QPoint(0, 0)).y()
+            self.nav_scroll.verticalScrollBar().setValue(max(0, y - 6))
+        button = self.nav_list.button(nav_id)
+        if button is not None:
+            self.nav_scroll.ensureWidgetVisible(button, 0, 18)
         page.on_shown()
+
+    def _animate_page(self, page: QWidget):
+        """Fade the incoming page in while it rises 14 px into place.
+
+        Skipped when Windows "Show animations" is turned off.
+        """
+        if self._reduced_motion:
+            return
+        try:
+            self._page_anim_token += 1
+            token = self._page_anim_token
+            if self._page_anim is not None:
+                self._page_anim.stop()
+            page.setGraphicsEffect(None)
+            effect = QGraphicsOpacityEffect(page)
+            page.setGraphicsEffect(effect)
+
+            fade = QPropertyAnimation(effect, b"opacity", page)
+            fade.setDuration(260)
+            fade.setStartValue(0.0)
+            fade.setEndValue(1.0)
+            fade.setEasingCurve(QEasingCurve.OutCubic)
+
+            home = page.pos()
+            rise = QPropertyAnimation(page, b"pos", page)
+            rise.setDuration(320)
+            rise.setStartValue(home + QPoint(0, 14))
+            rise.setEndValue(home)
+            rise.setEasingCurve(QEasingCurve.OutCubic)
+
+            group = QParallelAnimationGroup(page)
+            group.addAnimation(fade)
+            group.addAnimation(rise)
+
+            def done():
+                if token == self._page_anim_token:
+                    page.setGraphicsEffect(None)
+                    page.move(home)
+
+            group.finished.connect(done)
+            group.start()
+            self._page_anim = group
+            self._page_effect = effect
+        except Exception:
+            pass
 
     def connect_device(self):
         if self.is_busy:
@@ -648,13 +978,20 @@ class MainWindow(QMainWindow):
         return worker
 
     # ------------------------------------------------------------------ state / accent
+    def _sync_connect_button(self, connected: bool):
+        pal = theme.current()
+        self.top_connect.setText("Reconnect" if connected else "Connect")
+        icons.set_button_icon(
+            self.top_connect, "refresh" if connected else "plug",
+            pal["accent"], 16, gap=7, disabled_color=pal["faint"],
+        )
+
     def update_connection(self, connected: bool, info=None):
-        self.conn_pill.set_pill("Connected" if connected else "Not Connected")
+        self.conn_pill.set_pill("Connected" if connected else "Not connected")
         text = info.details if (connected and info is not None) else "No device"
-        metrics = self.conn_label.fontMetrics()
-        self.conn_label.setText(metrics.elidedText(text, Qt.ElideRight, 265))
+        self.conn_label.setText(text)
         self.conn_label.setToolTip(text)
-        self.top_connect.setText("RECONNECT" if connected else "CONNECT")
+        self._sync_connect_button(connected)
         for page in self.pages.values():
             try:
                 page.on_connection_changed(connected, info)
@@ -662,7 +999,7 @@ class MainWindow(QMainWindow):
                 pass
 
     def apply_accent(self, accent: str):
-        accent = accent if accent in theme.PALETTES else "cyan"
+        accent = accent if accent in theme.PALETTES else "amber"
         app = QApplication.instance()
         if app is not None:
             app.setStyleSheet(theme.build_stylesheet(accent))
@@ -671,40 +1008,101 @@ class MainWindow(QMainWindow):
                     widget.update()
                 except Exception:
                     pass
+            try:
+                self._root_bg.update()
+                self.nav_list.update()
+                self._sync_connect_button(bool(self.session.connected))
+                self._shield_icon.setPixmap(
+                    icons.pixmap("shield", 18, theme.current()["accent"]))
+            except Exception:
+                pass
+            for page in self.pages.values():
+                refresh = getattr(page, "refresh_theme", None)
+                if callable(refresh):
+                    try:
+                        refresh()
+                    except Exception:
+                        pass
 
     # ------------------------------------------------------------------ toast
     def toast(self, message: str, kind: str = "ok"):
-        color = {
-            "ok": "#34D399", "warn": "#FBBF24", "error": "#F87171",
-        }.get(kind, "#34D399")
-        icon = {"ok": "\u2713", "warn": "!", "error": "\u2715"}.get(kind, "\u2713")
-        box = QLabel("%s   %s" % (icon, message))
-        box.setStyleSheet(
-            "background-color: rgba(14,12,26,0.97);"
-            " border:1px solid %s; border-left:3px solid %s; border-radius:14px;"
-            " padding:12px 18px; font-weight:600; font-size:12px; color:#F4F2FF;"
-            % (theme.rgba(color, 0.30), color)
-        )
-        box.setWordWrap(True)
-        box.setMaximumWidth(470)
-        box.adjustSize()
-        box.setParent(self)
-        box.move(
-            self.width() - box.width() - 26,
-            self.height() - box.height() - 26,
-        )
-        box.show()
-        box.raise_()
-        effect = QGraphicsOpacityEffect(box)
-        box.setGraphicsEffect(effect)
-        anim = QPropertyAnimation(effect, b"opacity", box)
-        anim.setDuration(3000)
-        anim.setStartValue(1.0)
-        anim.setEndValue(0.0)
-        anim.setEasingCurve(QEasingCurve.InOutQuad)
-        anim.finished.connect(box.deleteLater)
-        anim.start()
-        self._toast_anim = anim
+        toast = Toast(message, kind, self)
+        self._toasts.append(toast)
+        self._reflow_toasts(animate=False)
+        toast.show()
+        toast.raise_()
+
+        effect = QGraphicsOpacityEffect(toast)
+        toast.setGraphicsEffect(effect)
+        target = toast.pos()
+        toast.move(target.x() + 46, target.y())
+
+        pos_anim = QPropertyAnimation(toast, b"pos", toast)
+        pos_anim.setDuration(300)
+        pos_anim.setStartValue(toast.pos())
+        pos_anim.setEndValue(target)
+        pos_anim.setEasingCurve(QEasingCurve.OutCubic)
+        pos_anim.start()
+
+        fade = QPropertyAnimation(effect, b"opacity", toast)
+        fade.setDuration(220)
+        fade.setStartValue(0.0)
+        fade.setEndValue(1.0)
+        fade.setEasingCurve(QEasingCurve.OutCubic)
+        fade.start()
+
+        toast._pos_anim = pos_anim
+        toast._fade_anim = fade
+        QTimer.singleShot(3400, lambda t=toast: self._dismiss_toast(t))
+        self._toast_anim = fade
+
+    def _reflow_toasts(self, animate: bool = True):
+        x = self.width() - 380 - 28
+        y = self.height() - 28
+        for toast in reversed(self._toasts):
+            y -= toast.height()
+            target = QPoint(x, y)
+            running = getattr(toast, "_pos_anim", None)
+            if running is not None and running.state() == QPropertyAnimation.Running:
+                # Still sliding in: retarget instead of letting the old slide
+                # put it back on top of the newer toast.
+                running.setEndValue(target)
+            elif animate and toast.isVisible():
+                anim = QPropertyAnimation(toast, b"pos", toast)
+                anim.setDuration(220)
+                anim.setStartValue(toast.pos())
+                anim.setEndValue(target)
+                anim.setEasingCurve(QEasingCurve.OutCubic)
+                anim.start()
+                toast._pos_anim = anim
+            else:
+                toast.move(target)
+            y -= 10
+
+    def _dismiss_toast(self, toast):
+        if toast not in self._toasts:
+            return
+        effect = toast.graphicsEffect()
+        if effect is None:
+            self._toasts.remove(toast)
+            toast.deleteLater()
+            self._reflow_toasts()
+            return
+        fade = QPropertyAnimation(effect, b"opacity", toast)
+        fade.setDuration(240)
+        fade.setStartValue(effect.opacity())
+        fade.setEndValue(0.0)
+        fade.setEasingCurve(QEasingCurve.InOutQuad)
+
+        def done():
+            if toast in self._toasts:
+                self._toasts.remove(toast)
+            toast.deleteLater()
+            self._reflow_toasts()
+
+        fade.finished.connect(done)
+        fade.start()
+        toast._fade_anim = fade
 
     # ------------------------------------------------------------------ lifecycle
     def closeEvent(self, event):
@@ -749,4 +1147,9 @@ class MainWindow(QMainWindow):
         if self._tray is not None:
             self._tray.hide()
         self._unregister_hotkeys()
+        for action in list(self._action_hotkeys):
+            try:
+                self.set_action_hotkey(action, "")
+            except Exception:
+                pass
         event.accept()

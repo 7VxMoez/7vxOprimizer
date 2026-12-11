@@ -232,13 +232,13 @@ class JoystickSpeedPage(BasePage):
         badge.body().addWidget(hint)
         right.addWidget(badge)
 
-        self.recommended_btn = GlowButton("USE RECOMMENDED 150", size=(250, 50))
+        self.recommended_btn = GlowButton("Use recommended 150", size=(250, 50))
         self.recommended_btn.clicked.connect(
             lambda: self._set_all(tvm.RECOMMENDED_SPEED)
         )
         right.addWidget(self.recommended_btn)
 
-        self.default_btn = QPushButton("RESET ALL TO DEFAULT 0")
+        self.default_btn = QPushButton("Reset all to default 0")
         self.default_btn.setObjectName("ghost")
         self.default_btn.setCursor(Qt.PointingHandCursor)
         self.default_btn.setMinimumHeight(38)
@@ -288,14 +288,14 @@ class JoystickSpeedPage(BasePage):
 
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
-        self.reload_btn = QPushButton("RELOAD FILE")
+        self.reload_btn = QPushButton("Reload file")
         self.reload_btn.setObjectName("ghost")
         self.reload_btn.setCursor(Qt.PointingHandCursor)
         self.reload_btn.setMinimumHeight(38)
         self.reload_btn.clicked.connect(self._reload_clicked)
         buttons.addWidget(self.reload_btn)
 
-        self.open_file_btn = QPushButton("OPEN FILE FOLDER")
+        self.open_file_btn = QPushButton("Open file folder")
         self.open_file_btn.setObjectName("ghost")
         self.open_file_btn.setCursor(Qt.PointingHandCursor)
         self.open_file_btn.setMinimumHeight(38)
@@ -346,14 +346,14 @@ class JoystickSpeedPage(BasePage):
 
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
-        self.restore_btn = QPushButton("RESTORE LATEST BACKUP")
+        self.restore_btn = QPushButton("Restore latest backup")
         self.restore_btn.setObjectName("ghost")
         self.restore_btn.setCursor(Qt.PointingHandCursor)
         self.restore_btn.setMinimumHeight(38)
         self.restore_btn.clicked.connect(self._restore_clicked)
         buttons.addWidget(self.restore_btn)
 
-        self.open_backup_btn = QPushButton("OPEN BACKUP FOLDER")
+        self.open_backup_btn = QPushButton("Open backup folder")
         self.open_backup_btn.setObjectName("ghost")
         self.open_backup_btn.setCursor(Qt.PointingHandCursor)
         self.open_backup_btn.setMinimumHeight(38)
@@ -391,7 +391,7 @@ class JoystickSpeedPage(BasePage):
         col.addWidget(self.change_label)
         row.addLayout(col, 1)
 
-        self.apply_btn = GlowButton("APPLY TO TVM_100.XML", size=(306, 58))
+        self.apply_btn = GlowButton("Apply to TVM_100.xml", size=(306, 58))
         self.apply_btn.clicked.connect(self._apply_clicked)
         row.addWidget(self.apply_btn)
         panel.body().addLayout(row)

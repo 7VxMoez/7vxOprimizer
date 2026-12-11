@@ -1,16 +1,24 @@
-"""Bundled typography: Outfit (UI/display) + JetBrains Mono (numbers).
+"""Typography: Segoe UI (text) + Bahnschrift (headings / numbers).
 
-Fonts live in ``assets/fonts`` and are registered with Qt at startup so the
-app looks identical on every Windows machine (no system-font roulette).
+Both families ship with Windows 10 and 11, so the app renders with the same
+crisp ClearType text as the rest of the OS.  The bundled Outfit and
+JetBrains Mono files in ``assets/fonts`` are registered as a fallback for
+systems where the Windows families are missing.
 """
 from __future__ import annotations
 
 import os
 import sys
 
-_FONTS = {
+_BUNDLED = {
     "display": ("Outfit", "Outfit-Variable.ttf"),
     "mono": ("JetBrains Mono", "JetBrainsMono-Variable.ttf"),
+}
+
+# preferred system families, best first
+_PREFERRED = {
+    "display": ("Segoe UI",),
+    "heading": ("Bahnschrift", "Segoe UI Variable Display", "Segoe UI Semibold"),
 }
 
 _loaded: dict[str, str] = {}
@@ -21,22 +29,32 @@ def _resource_path(rel: str) -> str:
     return os.path.join(base, rel)
 
 
-def load_fonts() -> dict[str, str]:
-    """Register bundled fonts once; returns ``{key: family}``.
+def _register_windows_fonts(QFontDatabase) -> None:
+    """Offscreen/minimal Qt platforms do not see system fonts; add them."""
+    windir = os.environ.get("WINDIR", r"C:\Windows")
+    for filename in ("segoeui.ttf", "segoeuib.ttf", "seguisb.ttf",
+                     "bahnschrift.ttf"):
+        path = os.path.join(windir, "Fonts", filename)
+        if os.path.isfile(path):
+            try:
+                QFontDatabase.addApplicationFont(path)
+            except Exception:
+                pass
 
-    Safe to call before or after QApplication creation — when Qt isn't ready
-    (or a font file is missing) the family names fall back to the bundled
-    names, and Qt uses its default UI font.
-    """
+
+def load_fonts() -> dict[str, str]:
+    """Resolve and register font families once; returns ``{key: family}``."""
     if _loaded:
         return _loaded
     try:
         from PySide6.QtGui import QFontDatabase
     except Exception:
-        _loaded.update({k: fam for k, (fam, _f) in _FONTS.items()})
+        _loaded.update({"display": "Segoe UI", "heading": "Bahnschrift",
+                        "mono": "JetBrains Mono"})
         return _loaded
 
-    for key, (fallback, filename) in _FONTS.items():
+    bundled: dict[str, str] = {}
+    for key, (fallback, filename) in _BUNDLED.items():
         family = fallback
         try:
             path = _resource_path(os.path.join("assets", "fonts", filename))
@@ -47,12 +65,34 @@ def load_fonts() -> dict[str, str]:
                     family = families[0]
         except Exception:
             pass
-        _loaded[key] = family
+        bundled[key] = family
+
+    try:
+        available = set(QFontDatabase.families())
+        if "Segoe UI" not in available and os.name == "nt":
+            _register_windows_fonts(QFontDatabase)
+            available = set(QFontDatabase.families())
+    except Exception:
+        available = set()
+
+    def pick(key: str, fallback: str) -> str:
+        for name in _PREFERRED[key]:
+            if name in available:
+                return name
+        return fallback
+
+    _loaded["display"] = pick("display", bundled["display"])
+    _loaded["heading"] = pick("heading", _loaded["display"])
+    _loaded["mono"] = bundled["mono"]
     return _loaded
 
 
 def display_family() -> str:
-    return _loaded.get("display", "Outfit")
+    return _loaded.get("display", "Segoe UI")
+
+
+def heading_family() -> str:
+    return _loaded.get("heading", display_family())
 
 
 def mono_family() -> str:

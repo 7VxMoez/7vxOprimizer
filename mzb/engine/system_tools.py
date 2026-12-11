@@ -326,6 +326,9 @@ TOOL_TARGETS = {
     "storage": "ms-settings:storagesense",
     "startup_folder": "shell:startup",
     "services": "services.msc",
+    "graphics": "ms-settings:display-advancedgraphics",
+    "gaming": "ms-settings:gaming-gamemode",
+    "resmon": "resmon.exe",
 }
 
 

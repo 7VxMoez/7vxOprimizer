@@ -18,12 +18,7 @@ backup joystick/
 active files and folders/
 *.log
 
-# Local reference material and generated previews
-optimizerDuck-2.29.0/
-memreduct-v.3.5.2/
-MK-PUBG-Mobile-Tool-1.0.8/
-macro/
-icons-gif/
+# Generated previews
 tools/shots/
 
 # OS files

@@ -1,4 +1,4 @@
-﻿"""Dashboard â€” live status, quick actions and community links."""
+"""Dashboard — live status, quick actions and community links."""
 from __future__ import annotations
 
 import os
@@ -17,6 +17,7 @@ from ... import AUTHOR, VERSION
 from ...core import gameloop
 from ...core.utils import resource_path
 from ...engine import backups, tvm
+from .. import icons, theme
 from ..widgets import (
     InfoTile, Panel, SectionTitle, font_for, h_line,
 )
@@ -150,7 +151,7 @@ class SocialCard(Panel):
         col = QVBoxLayout()
         col.setSpacing(0)
         title_label = QLabel(title)
-        title_label.setFont(font_for(10.6, 800, spacing=0.5))
+        title_label.setFont(font_for(11.0, 600, heading=True))
         handle_label = QLabel(handle)
         handle_label.setObjectName("faint")
         handle_label.setFont(font_for(8.4, 600))
@@ -166,11 +167,12 @@ class SocialCard(Panel):
         link.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.body().addWidget(link)
 
-        self.open_btn = QPushButton("OPEN LINK")
+        self.open_btn = QPushButton("Open link")
         self.open_btn.setObjectName("ghost")
         self.open_btn.setCursor(Qt.PointingHandCursor)
         self.open_btn.setMinimumHeight(34)
-        self.open_btn.setFont(font_for(8.2, 700))
+        self.open_btn.setFont(font_for(9.2, 600))
+        icons.set_button_icon(self.open_btn, "external", theme.current()["muted"], 15)
         self.open_btn.clicked.connect(self._open)
         self.body().addWidget(self.open_btn)
 
@@ -187,7 +189,7 @@ class SocialCard(Panel):
 
 class DashboardPage(BasePage):
     nav_id = "dashboard"
-    title = "Dashboard"
+    title = "Overview"
     subtitle = "Live status, quick actions and the 7vx community"
 
     def __init__(self, win):
@@ -198,7 +200,7 @@ class DashboardPage(BasePage):
     def _build_ui(self):
         content, lay, scroll = page_root()
         lay.addWidget(SectionTitle(
-            "DASHBOARD",
+            "OVERVIEW",
             "Everything in one place: device status, graphics, GameLoop, "
             "joystick, backups and safe cleanup.",
         ))
@@ -225,14 +227,14 @@ class DashboardPage(BasePage):
 
         title = QLabel("Your PUBG Mobile control room.")
         title.setObjectName("sectionTitle")
-        title.setFont(font_for(20.0, 800))
+        title.setFont(font_for(19.0, 600, heading=True))
         title.setWordWrap(True)
         left.addWidget(title)
 
         copy = QLabel(
             "Read the real Active.sav, tune Lobby and Battle graphics, edit "
             "GameLoop WASD speeds, launch the Android VM and keep verified "
-            "backups â€” without root or fake results.\n\n"
+            "backups — without root or fake results.\n\n"
             "Use the quick actions below or the sidebar to move between tools."
         )
         copy.setObjectName("sub")
@@ -240,7 +242,7 @@ class DashboardPage(BasePage):
         copy.setWordWrap(True)
         left.addWidget(copy)
 
-        version = QLabel("v%s Â· by %s" % (VERSION, AUTHOR))
+        version = QLabel("v%s · by %s" % (VERSION, AUTHOR))
         version.setObjectName("faint")
         version.setFont(font_for(8.2, 600, mono=True))
         left.addWidget(version)
@@ -256,12 +258,12 @@ class DashboardPage(BasePage):
         anti_label.setAlignment(Qt.AlignCenter)
         right.addWidget(anti_label)
 
-        self.anti_btn = QPushButton("ANTI CRASH   OFF")
+        self.anti_btn = QPushButton("Anti crash   Off")
         self.anti_btn.setObjectName("ghost")
         self.anti_btn.setCheckable(True)
         self.anti_btn.setCursor(Qt.PointingHandCursor)
         self.anti_btn.setMinimumSize(248, 48)
-        self.anti_btn.setFont(font_for(9.8, 800, spacing=0.5))
+        self.anti_btn.setFont(font_for(10.0, 600))
         self.anti_btn.toggled.connect(self._anti_toggled)
         right.addWidget(self.anti_btn)
 
@@ -271,23 +273,26 @@ class DashboardPage(BasePage):
         self.anti_note.setAlignment(Qt.AlignCenter)
         right.addWidget(self.anti_note)
 
-        self.kill_btn = QPushButton("KILL GAMELOOP")
+        self.kill_btn = QPushButton("Kill GameLoop")
         self.kill_btn.setObjectName("danger")
         self.kill_btn.setCursor(Qt.PointingHandCursor)
         self.kill_btn.setMinimumSize(248, 44)
-        self.kill_btn.setFont(font_for(9.0, 800, spacing=0.3))
+        self.kill_btn.setFont(font_for(9.6, 600))
         self.kill_btn.setToolTip(
             "One click: stop GameLoop processes and QMEmulatorService. "
             "Windows may ask for administrator permission for the service."
         )
+        icons.set_button_icon(self.kill_btn, "power", theme.current()["danger"],
+                              16, disabled_color=theme.current()["faint"])
         self.kill_btn.clicked.connect(self._kill_gameloop)
         right.addWidget(self.kill_btn)
 
-        self.refresh_btn = QPushButton("REFRESH STATUS")
+        self.refresh_btn = QPushButton("Refresh status")
         self.refresh_btn.setObjectName("ghost")
         self.refresh_btn.setCursor(Qt.PointingHandCursor)
         self.refresh_btn.setMinimumHeight(36)
-        self.refresh_btn.setFont(font_for(8.4, 700))
+        self.refresh_btn.setFont(font_for(9.2, 600))
+        icons.set_button_icon(self.refresh_btn, "refresh", theme.current()["muted"], 15)
         self.refresh_btn.clicked.connect(self._refresh)
         right.addWidget(self.refresh_btn)
         right.addStretch(1)
@@ -299,10 +304,10 @@ class DashboardPage(BasePage):
     def _build_tiles(self) -> QHBoxLayout:
         tiles = QHBoxLayout()
         tiles.setSpacing(9)
-        self.tile_device = InfoTile("DEVICE")
-        self.tile_gameloop = InfoTile("GAMELOOP")
-        self.tile_backups = InfoTile("SAVE BACKUPS")
-        self.tile_joystick = InfoTile("JOYSTICK")
+        self.tile_device = InfoTile("DEVICE", accent="#38BDF8")
+        self.tile_gameloop = InfoTile("GAMELOOP", accent="#FFC61A")
+        self.tile_backups = InfoTile("SAVE BACKUPS", accent="#3FD68A")
+        self.tile_joystick = InfoTile("JOYSTICK", accent="#F472B6")
         for tile in (
             self.tile_device, self.tile_gameloop,
             self.tile_backups, self.tile_joystick,
@@ -328,19 +333,21 @@ class DashboardPage(BasePage):
         row = QHBoxLayout()
         row.setSpacing(8)
         actions = (
-            ("GRAPHICS EDITOR", "editor"),
-            ("JOYSTICK SPEED", "joystick"),
-            ("GAMELOOP RES", "resolution"),
-            ("OPTIMIZER + TOOLS", "optimize"),
-            ("ADB BOOST", "adb_boost"),
+            ("Graphics Editor", "editor"),
+            ("Joystick Speed", "joystick"),
+            ("GameLoop Res", "resolution"),
+            ("Performance", "optimize"),
+            ("Safe Tweaks", "safe_tweaks"),
+            ("ADB Boost", "adb_boost"),
         )
         for text, nav_id in actions:
             button = QPushButton(text)
             button.setObjectName("ghost")
             button.setCursor(Qt.PointingHandCursor)
-            button.setMinimumHeight(44)
-            button.setFont(font_for(8.0, 700, spacing=0.2))
+            button.setMinimumHeight(40)
+            button.setFont(font_for(9.2, 600))
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            icons.set_button_icon(button, nav_id, theme.current()["accent"], 16)
             button.clicked.connect(
                 lambda _checked=False, name=nav_id: self.win._select(name)
             )
@@ -350,18 +357,20 @@ class DashboardPage(BasePage):
         row2 = QHBoxLayout()
         row2.setSpacing(8)
         for text, nav_id in (
-            ("DISPLAY RESOLUTION", "display_resolution"),
-            ("GAMELOOP LAUNCHER", "launcher"),
-            ("DEEP CLEAN", "clean"),
-            ("BACKUPS", "backups"),
-            ("SETTINGS", "settings"),
+            ("Display Resolution", "display_resolution"),
+            ("Launcher", "launcher"),
+            ("RAM Cleaner", "ram_cleaner"),
+            ("Storage Clean", "clean"),
+            ("Snapshots", "backups"),
+            ("Settings", "settings"),
         ):
             button = QPushButton(text)
             button.setObjectName("ghost")
             button.setCursor(Qt.PointingHandCursor)
             button.setMinimumHeight(40)
-            button.setFont(font_for(7.9, 700, spacing=0.2))
+            button.setFont(font_for(9.2, 600))
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            icons.set_button_icon(button, nav_id, theme.current()["accent"], 16)
             button.clicked.connect(
                 lambda _checked=False, name=nav_id: self.win._select(name)
             )
@@ -388,15 +397,15 @@ class DashboardPage(BasePage):
         row = QHBoxLayout()
         row.setSpacing(9)
         row.addWidget(SocialCard(
-            self, "discord", "DISCORD", "Join the community",
+            self, "discord", "Discord", "Join the community",
             "discord.gg/5W94sffEj", DISCORD_URL,
         ), 1)
         row.addWidget(SocialCard(
-            self, "youtube", "YOUTUBE", "@TDMxRUSH",
+            self, "youtube", "YouTube", "@TDMxRUSH",
             "youtube.com/@TDMxRUSH", YOUTUBE_URL,
         ), 1)
         row.addWidget(SocialCard(
-            self, "tiktok", "TIKTOK", "@7vxfps",
+            self, "tiktok", "TikTok", "@7vxfps",
             "tiktok.com/@7vxfps", TIKTOK_URL,
         ), 1)
         body.addLayout(row)
@@ -418,7 +427,7 @@ class DashboardPage(BasePage):
         if connected and info is not None:
             self.tile_device.set_value(
                 "Connected",
-                "%s Â· %s" % (info.display_name, info.serial),
+                "%s · %s" % (info.display_name, info.serial),
                 "ok",
             )
         else:
@@ -444,7 +453,7 @@ class DashboardPage(BasePage):
             )
         elif active:
             self.tile_gameloop.set_value(
-                "Helpers running", "Use KILL GAMELOOP to stop all services",
+                "Helpers running", "Use Kill GameLoop to stop all services",
                 "warn",
             )
         else:
@@ -467,7 +476,7 @@ class DashboardPage(BasePage):
             entries = tvm.parse(data)
             speeds = ", ".join(str(entry.speed) for entry in entries)
             self.tile_joystick.set_value(
-                "Loaded", "%d WASD speeds Â· %s" % (len(entries), speeds), "ok",
+                "Loaded", "%d WASD speeds · %s" % (len(entries), speeds), "ok",
             )
         except Exception:
             self.tile_joystick.set_value(
@@ -475,7 +484,7 @@ class DashboardPage(BasePage):
             )
 
     def _anti_toggled(self, checked: bool):
-        self.anti_btn.setText("ANTI CRASH   ON" if checked else "ANTI CRASH   OFF")
+        self.anti_btn.setText("Anti crash   On" if checked else "Anti crash   Off")
         self.anti_note.setText("ON" if checked else "OFF")
 
     # ------------------------------------------------------------------ GameLoop killer
@@ -484,21 +493,21 @@ class DashboardPage(BasePage):
             self.win.toast("Wait for the current operation to finish", "warn")
             return
         self.kill_btn.setEnabled(False)
-        self.kill_btn.setText("KILLING GAMELOOP...")
+        self.kill_btn.setText("Killing GameLoop...")
         worker = self.win.start_task(
             lambda step: gameloop.kill_all(step),
             self._on_kill_step,
             self._on_kill_done,
         )
         if worker is None:
-            self.kill_btn.setText("KILL GAMELOOP")
+            self.kill_btn.setText("Kill GameLoop")
             self._refresh()
 
     def _on_kill_step(self, text: str):
-        self.kill_btn.setText(text[:33].upper())
+        self.kill_btn.setText(text[:33])
 
     def _on_kill_done(self, status, result):
-        self.kill_btn.setText("KILL GAMELOOP")
+        self.kill_btn.setText("Kill GameLoop")
         if status != "ok":
             self.kill_btn.setEnabled(True)
             self.win.toast(str(result), "error")

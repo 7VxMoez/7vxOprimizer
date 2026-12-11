@@ -54,9 +54,17 @@ def main() -> int:
     load_fonts()
     state = AppState()
     smoke = "--smoke" in sys.argv
+    if (
+        not smoke and "--elevated" not in sys.argv
+        and bool(state.get("run_as_admin", False))
+    ):
+        from mzb.core import elevation
+        # GameLoop runs as admin; keys from a normal app would be dropped.
+        if not elevation.is_admin() and elevation.relaunch_as_admin():
+            return 0
     if smoke:
         state.set("auto_connect", False)
-    accent = str(state.get("accent", "cyan") or "cyan")
+    accent = str(state.get("accent", "amber") or "amber")
     app.setStyleSheet(build_stylesheet(accent))
 
     win = MainWindow(state)

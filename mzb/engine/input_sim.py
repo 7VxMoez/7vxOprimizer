@@ -10,16 +10,23 @@ Requires Windows.  On any other platform the functions raise ``InputError``.
 from __future__ import annotations
 
 import ctypes
+import re
 import time
 from ctypes import wintypes
+from functools import lru_cache
 from typing import Iterable
 
 INPUT_MOUSE = 0
 INPUT_KEYBOARD = 1
 INPUT_HARDWARE = 2
 
+KEYEVENTF_EXTENDEDKEY = 0x0001
 KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_UNICODE = 0x0004
+KEYEVENTF_SCANCODE = 0x0008
+MAPVK_VK_TO_VSC_EX = 4
+# Send hardware scan codes as well as VK codes; emulators read scan codes.
+USE_SCANCODES = True
 
 MOUSEEVENTF_MOVE = 0x0001
 MOUSEEVENTF_LEFTDOWN = 0x0002
@@ -82,6 +89,15 @@ for _digit in range(10):
     VK_NAMES[str(_digit)] = 0x30 + _digit
 for _index in range(1, 13):
     VK_NAMES["f%d" % _index] = VK_F1 + _index - 1
+
+EXTENDED_VKS = frozenset((
+    VK_PRIOR, VK_NEXT, VK_END, VK_HOME, VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN,
+    VK_INSERT, VK_DELETE, VK_LWIN,
+))
+
+_MOUSE_VKS = frozenset((VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2))
+# Short aliases that read better as plain letters inside a combo ("sp" = S+P).
+_LETTER_RUNS = frozenset(("sp", "lmb", "rmb", "mmb"))
 
 MOUSE_BUTTONS = {
     "left": VK_LBUTTON, "right": VK_RBUTTON, "middle": VK_MBUTTON,
@@ -220,14 +236,110 @@ def is_mouse(vk: object) -> bool:
         return False
 
 
+def parse_keys(text: object) -> list[int]:
+    """Turn ``kz``, ``K Z``, ``ctrl+z``, ``SPACE`` or ``C,V`` into VK codes.
+
+    A word that is a known key name (SPACE, F5, CTRL, ...) is one key; any
+    other run of letters/digits such as ``kz`` is split into single keys,
+    so "kz" means the K key and the Z key.
+    """
+    raw = str(text or "").strip()
+    if not raw:
+        raise InputError("No keys entered.")
+    lowered = raw.lower().replace("_", " ")
+    if (lowered in VK_NAMES and lowered not in _LETTER_RUNS
+            and VK_NAMES[lowered] not in _MOUSE_VKS):
+        return [VK_NAMES[lowered]]
+    parts = [part for part in re.split(r"[\s+,;]+", raw) if part]
+    codes: list[int] = []
+    for part in parts:
+        name = part.lower().strip("{}")
+        if name in VK_NAMES and name not in _LETTER_RUNS:
+            code = VK_NAMES[name]
+            if code in _MOUSE_VKS:
+                raise InputError(
+                    "%s is a mouse button. For arrow keys type LEFT ARROW, "
+                    "UP ARROW, ..." % part
+                )
+            codes.append(code)
+        elif part.isalnum():
+            codes.extend(ord(char.upper()) for char in part)
+        else:
+            raise InputError("Unknown key: %s" % part)
+    if not codes:
+        raise InputError("No keys entered.")
+    if len(codes) > 12:
+        raise InputError("Use at most 12 keys in one combo.")
+    return codes
+
+
+@lru_cache(maxsize=256)
+def scan_code(vk: int) -> tuple[int, bool]:
+    """Hardware scan code for a VK, plus whether it is an extended key.
+
+    Emulators such as GameLoop read the scan code of a key event, so a pure
+    virtual-key event (scan code 0) is often ignored by their key mapping.
+    """
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.MapVirtualKeyW.argtypes = [wintypes.UINT, wintypes.UINT]
+        user32.MapVirtualKeyW.restype = wintypes.UINT
+        value = int(user32.MapVirtualKeyW(int(vk), MAPVK_VK_TO_VSC_EX))
+    except Exception:
+        return 0, False
+    extended = (value & 0xFF00) in (0xE000, 0xE100) or int(vk) in EXTENDED_VKS
+    return value & 0xFF, extended
+
+
 def _key_input(vk: int, up: bool) -> INPUT:
     item = INPUT()
     item.type = INPUT_KEYBOARD
-    item.ki = KEYBDINPUT(
-        0, 0, KEYEVENTF_KEYUP if up else 0, 0, None
-    )
+    flags = KEYEVENTF_KEYUP if up else 0
+    scan, extended = (0, False)
+    if USE_SCANCODES:
+        scan, extended = scan_code(int(vk))
+    if scan:
+        flags |= KEYEVENTF_SCANCODE
+        if extended:
+            flags |= KEYEVENTF_EXTENDEDKEY
+    item.ki = KEYBDINPUT(0, scan, flags, 0, None)
     item.ki.wVk = vk
     return item
+
+
+def press_combo(codes: Iterable[int], hold_ms: float = 40.0,
+                mode: str = "together", gap_ms: float = 0.0,
+                sleep=time.sleep) -> int:
+    """Press keys together (all down, hold, all up) or as a fast sequence."""
+    keys = [int(code) for code in codes]
+    if not keys:
+        return 0
+    hold = max(0.0, float(hold_ms)) / 1000.0
+    gap = max(0.0, float(gap_ms)) / 1000.0
+    count = 0
+    if mode == "sequence":
+        for index, code in enumerate(keys):
+            count += _send([_key_input(code, False)])
+            if hold:
+                sleep(hold)
+            count += _send([_key_input(code, True)])
+            if gap and index < len(keys) - 1:
+                sleep(gap)
+        return count
+    if mode == "rolling":
+        # Each key goes down a moment after the previous one and all are
+        # released together - like a very fast finger roll.
+        for index, code in enumerate(keys):
+            count += _send([_key_input(code, False)])
+            if gap and index < len(keys) - 1:
+                sleep(gap)
+        if hold:
+            sleep(hold)
+        return count + _send([_key_input(code, True) for code in reversed(keys)])
+    count += _send([_key_input(code, False) for code in keys])
+    if hold:
+        sleep(hold)
+    return count + _send([_key_input(code, True) for code in reversed(keys)])
 
 
 def keys_down(*keys: object) -> int:

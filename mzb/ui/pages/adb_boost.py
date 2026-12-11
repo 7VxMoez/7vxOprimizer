@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton,
     QSizePolicy, QVBoxLayout, QWidget,
@@ -10,6 +11,7 @@ from PySide6.QtWidgets import (
 from ...core import display, gameloop
 from ...core.adb import AdbError
 from ...engine import adb_boost
+from .. import theme
 from ..widgets import (
     GlowButton, OperationPanel, Panel, Pill, SectionTitle, font_for, h_line,
 )
@@ -47,7 +49,7 @@ class BoostCard(Panel):
         desc.setMinimumHeight(72)
         body.addWidget(desc)
 
-        self.check = QCheckBox("ENABLE THIS BOOST")
+        self.check = QCheckBox("Enable this boost")
         self.check.setCursor(Qt.PointingHandCursor)
         self.check.setFont(font_for(8.2, 700))
         self.check.toggled.connect(self._toggle)
@@ -70,10 +72,28 @@ class AdbBoostPage(BasePage):
     def __init__(self, win):
         super().__init__(win)
         self.cards: dict[str, BoostCard] = {}
+        self._step_badges: list[QLabel] = []
         self._busy = False
         self._build_ui()
         self._load_selection()
         self._refresh_device()
+
+    def refresh_theme(self):
+        badges = getattr(self, "_step_badges", [])
+        if not badges:
+            return
+        pal = theme.current()
+        accent = QColor(pal.get("accent", "#FFC61A"))
+        style = (
+            "background: rgba(%d,%d,%d,0.16); border: 1px solid "
+            "rgba(%d,%d,%d,0.42); border-radius: 12px; color: %s; "
+            "font-weight: 800;"
+            % (accent.red(), accent.green(), accent.blue(),
+               accent.red(), accent.green(), accent.blue(),
+               pal.get("accent_hi", "#FFE08A"))
+        )
+        for badge in badges:
+            badge.setStyleSheet(style)
 
     # ------------------------------------------------------------------ build
     def _build_ui(self):
@@ -133,7 +153,7 @@ class AdbBoostPage(BasePage):
         self.device_note.setWordWrap(True)
         self.device_note.setAlignment(Qt.AlignCenter)
         right.addWidget(self.device_note)
-        self.launch_btn = GlowButton("LAUNCH OPTIMIZED ENGINE", size=(290, 54))
+        self.launch_btn = GlowButton("Launch optimized engine", size=(290, 54))
         self.launch_btn.clicked.connect(self._launch_optimized)
         right.addWidget(self.launch_btn)
         right.addStretch(1)
@@ -152,6 +172,9 @@ class AdbBoostPage(BasePage):
         head.addStretch(1)
         body.addLayout(head)
         body.addWidget(h_line())
+        pal = theme.current()
+        accent = QColor(pal.get("accent", "#FFC61A"))
+        hi = pal.get("accent_hi", "#FFE08A")
         for number, text in (
             ("1", "Toggle the boosts you want below \u2192 SAVE."),
             ("2", "Control Panel \u2192 turn ON the ADB bridge in GameLoop."),
@@ -164,10 +187,13 @@ class AdbBoostPage(BasePage):
             badge.setFixedSize(24, 24)
             badge.setAlignment(Qt.AlignCenter)
             badge.setStyleSheet(
-                "background: rgba(34,211,238,0.16); border: 1px solid "
-                "rgba(34,211,238,0.42); border-radius: 12px; color: #7DEBFA; "
+                "background: rgba(%d,%d,%d,0.16); border: 1px solid "
+                "rgba(%d,%d,%d,0.42); border-radius: 12px; color: %s; "
                 "font-weight: 800;"
+                % (accent.red(), accent.green(), accent.blue(),
+                   accent.red(), accent.green(), accent.blue(), hi)
             )
+            self._step_badges.append(badge)
             row.addWidget(badge)
             line = QLabel(text)
             line.setObjectName("sub")
@@ -219,25 +245,25 @@ class AdbBoostPage(BasePage):
         body = panel.body()
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.save_btn = QPushButton("SAVE SELECTED")
+        self.save_btn = QPushButton("Save selected")
         self.save_btn.setObjectName("ghost")
         self.save_btn.setCursor(Qt.PointingHandCursor)
         self.save_btn.setMinimumHeight(42)
         self.save_btn.clicked.connect(self._save_selected)
         row.addWidget(self.save_btn)
-        self.apply_btn = QPushButton("APPLY NOW")
+        self.apply_btn = QPushButton("Apply now")
         self.apply_btn.setObjectName("ghost")
         self.apply_btn.setCursor(Qt.PointingHandCursor)
         self.apply_btn.setMinimumHeight(42)
         self.apply_btn.clicked.connect(self._apply_now)
         row.addWidget(self.apply_btn)
-        self.refresh_btn = QPushButton("REFRESH DEVICE")
+        self.refresh_btn = QPushButton("Refresh device")
         self.refresh_btn.setObjectName("ghost")
         self.refresh_btn.setCursor(Qt.PointingHandCursor)
         self.refresh_btn.setMinimumHeight(42)
         self.refresh_btn.clicked.connect(self._refresh_device)
         row.addWidget(self.refresh_btn)
-        self.clear_btn = QPushButton("CLEAR SELECTION")
+        self.clear_btn = QPushButton("Clear selection")
         self.clear_btn.setObjectName("ghost")
         self.clear_btn.setCursor(Qt.PointingHandCursor)
         self.clear_btn.setMinimumHeight(42)
