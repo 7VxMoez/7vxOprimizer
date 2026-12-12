@@ -716,9 +716,39 @@ On Android 11+, some app folders are protected. If ADB reports
 Download `7vxOptimizer.exe` from the **Releases** page of this repository, or
 build it yourself with the steps below. It is a single file - no installer.
 
-The EXE is unsigned, so Windows SmartScreen may warn you. Choose **More info ->
-Run anyway** only if you downloaded it from this repository or built it
-yourself.
+### Is it safe? Verify your download
+
+Every release EXE is built by **GitHub Actions** on GitHub's own Windows
+machines, straight from the source code in this repository. Nobody uploads it by
+hand. The build log is public under the **Actions** tab, and each release lists
+the commit it was built from.
+
+You can check the file yourself:
+
+1. **Checksum.** Each release page shows a SHA-256 hash and attaches
+   `SHA256SUMS.txt`. In PowerShell, in the folder with the download:
+
+   ```powershell
+   Get-FileHash .\7vxOptimizer.exe
+   ```
+
+   The hash must match the one on the release page.
+2. **Build provenance.** With the [GitHub CLI](https://cli.github.com):
+
+   ```powershell
+   gh attestation verify .\7vxOptimizer.exe --repo 7VxMoez/7vxOprimizer
+   ```
+
+   This proves the EXE came from this repository's build, not from somewhere
+   else.
+3. **VirusTotal.** Search the SHA-256 at <https://www.virustotal.com>.
+
+What the app does **not** do: no root, no anti-cheat bypass, no game-memory
+reading or injection, no hidden network traffic. Every system change is
+reversible from the app, and the full source is in this repository.
+
+The EXE is not code-signed yet, so Windows SmartScreen may say "unknown
+publisher". Choose **More info -> Run anyway** only if the checksum matches.
 
 ### Run from source
 
